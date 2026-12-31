@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>امتحان السلوك الإداري الشامل — made by polar</title>
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="امتحان السلوك الإداري الشامل — made by polar">
+  <meta property="og:description" content="ليدر الدفعة دايما معاكم — امتحان شامل وتدريب تفاعلي في السلوك الإداري (OB) بالتصحيح الفوري وقائمة أفضل 10">
+  <meta property="og:image" content="assets/logo.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="امتحان السلوك الإداري الشامل — made by polar">
+  <meta name="twitter:image" content="assets/logo.png">
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-group" onclick="goHome()" title="العودة للرئيسية">
+      <img class="brand-logo" id="hdrLogo" src="assets/logo.png" alt="POLAR Logo">
+      <div class="brand-text">
+        <span class="brand-title" id="hdrCourseTitle">السلوك الإداري</span>
+        <span class="brand-sub"><span class="polar-sig">made by <strong>polar</strong></span></span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="homeNavBtn" onclick="goHome()" style="display:none;">الرئيسية</button>
+      <button class="icon-btn" id="themeBtn" onclick="toggleTheme()">نهاري</button>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- ==================== VIEW 1: HOME ==================== -->
+  <section id="view-home" class="view active">
+    <div class="hero-card">
+      <div class="leader-banner">ليدر الدفعة دايما معاكم</div>
+      <img class="hero-logo" id="heroLogo" src="assets/logo.png" alt="POLAR Logo">
+      <h1 class="hero-title" id="heroCourseTitle">امتحان السلوك الإداري الشامل</h1>
+      <p class="hero-meta" id="heroCourseSubtitle">الفرقة الأولى • كلية التجارة جامعة بنها</p>
+      <div class="hero-sig"><span class="polar-sig">made by <strong>polar</strong></span></div>
+
+      <div class="name-box">
+        <label for="studentNameInput" id="studentNameLabel">اسم الطالب (اختياري — يظهر في شهادة النتيجة):</label>
+        <input type="text" id="studentNameInput" class="name-input" placeholder="اكتب اسمك هنا..." maxlength="50">
+      </div>
+
+      <div class="stats-strip tabular">
+        <div class="stat-pill"><span class="stat-num" id="stSolved">0 / 0</span><span class="stat-lbl">تم حلها (موضوعي)</span></div>
+        <div class="stat-pill"><span class="stat-num" id="stAcc">0%</span><span class="stat-lbl">نسبة الدقة</span></div>
+        <div class="stat-pill"><span class="stat-num" id="stWrong">0</span><span class="stat-lbl">أخطاء للمراجعة</span></div>
+        <div class="stat-pill"><span class="stat-num" id="stEssay">0 / 0</span><span class="stat-lbl">حفظ المقالي</span></div>
+      </div>
+    </div>
+
+    <div class="mode-grid">
+      <div class="mode-card featured" role="button" tabindex="0" onclick="startMockExam()" onkeydown="handleCardKey_(event, startMockExam)">
+        <div>
+          <div class="mode-top">
+            <span class="mode-badge" id="mockDurationBadge">ساعة (60 دقيقة)</span>
+            <span class="mode-badge" id="mockCountBadge">0 أسئلة</span>
+          </div>
+          <div class="mode-title">محاكاة امتحان الكلية الرسمي</div>
+          <div class="mode-desc" id="mockDesc">اختبار محاكاة شامل يغطي جميع وحدات المقرر بتايمر رسمي وشهادة نتيجة فورية وتفصيل حسب الوحدات.</div>
+        </div>
+        <div class="mode-cta" id="mockCta">ابدأ المحاكاة الآن ←</div>
+      </div>
+
+      <div class="mode-card" role="button" tabindex="0" onclick="startTraining()" onkeydown="handleCardKey_(event, startTraining)">
+        <div>
+          <div class="mode-top">
+            <span class="mode-badge">تصحيح فوري</span>
+            <span class="mode-badge" id="trainCountBadge">0 أسئلة</span>
+          </div>
+          <div class="mode-title">التدريب الشامل بالترتيب الثابت</div>
+          <div class="mode-desc">يغطي أسئلة الاختيار من متعدد والصواب والخطأ عبر جميع وحدات المقرر مع تصحيح لحظي وتعليل واضح تحت كل سؤال.</div>
+        </div>
+        <div class="mode-cta">ابدأ التدريب الشامل ←</div>
+      </div>
+
+      <div class="mode-card" role="button" tabindex="0" onclick="openEssayView()" onkeydown="handleCardKey_(event, openEssayView)">
+        <div>
+          <div class="mode-top">
+            <span class="mode-badge" id="essayCountBadge">0 أسئلة</span>
+            <span class="mode-badge">اختياري + إجابة نموذجية</span>
+          </div>
+          <div class="mode-title">قسم الأسئلة المقالية المتوقعة</div>
+          <div class="mode-desc">تدريب اختياري سريع لتثبيت الأفكار الرئيسية للأسئلة المقالية + بطاقات الإجابة النموذجية مع مساحة لكتابة مسودتك.</div>
+        </div>
+        <div class="mode-cta">افتح قسم المقالي ←</div>
+      </div>
+
+      <div class="mode-card" role="button" tabindex="0" onclick="startMistakesMode()" onkeydown="handleCardKey_(event, startMistakesMode)">
+        <div>
+          <div class="mode-top">
+            <span class="mode-badge danger" id="mistakesBadge">0 أخطاء</span>
+            <span class="mode-badge">تركيز ليلة الامتحان</span>
+          </div>
+          <div class="mode-title">مراجعة أخطائي فقط</div>
+          <div class="mode-desc">يجمع كل الأسئلة التي أخطأت فيها تلقائياً في جلسة واحدة مركزة لإعادة حلها حتى تتقنها بالكامل.</div>
+        </div>
+        <div class="mode-cta">راجع أخطائي ←</div>
+      </div>
+    </div>
+
+    <div class="lb-home-card" role="button" tabindex="0" onclick="openLeaderboard('mock')" onkeydown="handleCardKey_(event, function(){ openLeaderboard('mock'); })">
+      <div class="lb-home-info">
+        <div class="lb-home-title">لوحة الشرف — قوائم أفضل 10</div>
+        <div class="lb-home-sub" id="lbHomeSub">لوحة الشرف غير متاحة حالياً (وضع العمل المحلي).</div>
+      </div>
+      <span class="btn btn-primary btn-sm" aria-hidden="true">عرض لوحة الشرف ←</span>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">
+        <span>تخصيص فلتر التدريب الشامل (اختياري)</span>
+        <button class="btn btn-sm btn-danger" onclick="openResetModal()">تصفير كل التقدم</button>
+      </div>
+      <div style="margin-bottom: 10px;">
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px;font-weight:700;">الوحدة الدراسية:</div>
+        <div class="chips" id="homeUnitChips"></div>
+      </div>
+      <div>
+        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px;font-weight:700;">نوع السؤال:</div>
+        <div class="chips" id="homeTypeChips">
+          <button class="chip active" data-type="all" onclick="setHomeType('all')">الكل (اختياري + صح وخطأ)</button>
+          <button class="chip" data-type="mcq" onclick="setHomeType('mcq')">اختيار من متعدد فقط</button>
+          <button class="chip" data-type="tf" onclick="setHomeType('tf')">صواب وخطأ فقط</button>
+        </div>
+      </div>
+      <div style="margin-top:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <span style="font-size:0.85rem;color:var(--text-muted);font-weight:700;" id="homeFilterCount">الأسئلة المطابقة: 0 سؤال</span>
+        <button class="btn btn-primary btn-sm" onclick="startTraining()">ابدأ التدريب بهذا الفلتر ←</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 2: QUIZ ENGINE (TRAINING / MOCK / MISTAKES) ==================== -->
+  <section id="view-quiz" class="view">
+    <div class="quiz-bar tabular">
+      <div class="quiz-bar-left">
+        <span class="pill-info gold" id="qzModeLabel">التدريب الشامل</span>
+        <span class="pill-info" id="qzCounter">سؤال 1 / 0</span>
+        <span class="pill-info ok" id="qzScoreOk" style="display:none;">صح: 0</span>
+        <span class="pill-info bad" id="qzScoreBad" style="display:none;">خطأ: 0</span>
+      </div>
+      <div class="quiz-bar-left">
+        <span class="pill-info sync" id="qzAutoSyncPill" style="display:none;">تم الحفظ في لوحة الشرف</span>
+        <span class="timer-pill" id="qzTimer" style="display:none;">01:00:00</span>
+        <button class="btn btn-sm" onclick="toggleQMap()">الخريطة</button>
+        <button class="btn btn-sm btn-primary" id="qzFinishBtn" onclick="finishCurrentSession()">عرض النتيجة</button>
+      </div>
+    </div>
+
+    <div class="live-hud tabular" id="qzLiveHud">
+      <div class="hud-item">
+        <span class="hud-lbl" id="hudSolvedLbl">تم الحل</span>
+        <span class="hud-val" id="hudSolvedVal">0 / 0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-lbl" id="hudGradeLbl">درجتك ودقتك</span>
+        <span class="hud-val" id="hudGradeVal">0 / 0</span>
+        <span class="hud-sub" id="hudGradeSub" style="display:none;"></span>
+      </div>
+      <div class="hud-item hud-rank" id="hudRankCard">
+        <span class="hud-lbl" id="hudRankLbl">توزيع الوحدات</span>
+        <span class="hud-val" id="hudRankVal">—</span>
+        <span class="hud-sub" id="hudRankSub" style="display:none;"></span>
+      </div>
+    </div>
+
+    <div class="progress-track"><div class="progress-fill" id="qzProgress" style="width:0%"></div></div>
+
+    <div class="q-card" id="qzCard">
+      <img class="q-watermark-bg" id="qzWmImg" src="assets/logo.png" alt="">
+      <div class="q-watermark-stamp"><span class="polar-sig">made by <strong>polar</strong></span></div>
+      <div class="q-content">
+        <div class="q-tags">
+          <div class="q-tag-group">
+            <span class="q-tag unit" id="qzUnitTag">الوحدة</span>
+            <span class="q-tag" id="qzTypeTag">اختيار من متعدد</span>
+            <span class="q-tag" id="qzPriTag" style="display:none;">سؤال مهم</span>
+            <button class="flag-btn" id="qzFlagBtn" onclick="toggleFlag()" style="display:none;">علّم للمراجعة</button>
+          </div>
+          <img class="q-corner-logo" id="qzCornerLogo" src="assets/logo.png" alt="POLAR Logo">
+        </div>
+
+        <div id="qzTableHost"></div>
+        <div class="q-text" id="qzText"></div>
+        <div class="options-list" id="qzOptions"></div>
+        <div id="qzExpHost"></div>
+      </div>
+    </div>
+
+    <div class="nav-row">
+      <button class="btn" id="btnPrev" onclick="stepQ(-1)">→ السابق</button>
+      <button class="btn btn-primary" id="btnNext" onclick="stepQ(1)">التالي ←</button>
+    </div>
+
+    <div class="qmap-box" id="qmapBox">
+      <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.82rem;color:var(--text-muted);font-weight:700;">
+        <span>اضغط على أي رقم للانتقال المباشر:</span>
+        <button class="btn btn-sm" onclick="toggleQMap()">إغلاق</button>
+      </div>
+      <div class="qmap-grid tabular" id="qmapGrid"></div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 3: ESSAY SECTION ==================== -->
+  <section id="view-essay" class="view">
+    <div class="subtabs">
+      <button class="subtab-btn active" id="tabEssMcq" onclick="switchEssayTab('mcq')">تدريب اختياري لحفظ المقالي</button>
+      <button class="subtab-btn" id="tabEssCards" onclick="switchEssayTab('cards')">كتابة الحل والبطاقات النموذجية</button>
+    </div>
+
+    <div id="essay-mcq-pane">
+      <div class="quiz-bar tabular">
+        <div class="quiz-bar-left">
+          <span class="pill-info gold">حفظ المقالي بالاختياري</span>
+          <span class="pill-info" id="emCounter">سؤال 1 / 0</span>
+          <span class="pill-info ok" id="emOk">صح: 0</span>
+          <span class="pill-info bad" id="emBad">خطأ: 0</span>
+        </div>
+        <div class="quiz-bar-left">
+          <button class="btn btn-sm btn-primary" onclick="showEssayCert()">شهادة المقالي</button>
+        </div>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="emProgress" style="width:0%"></div></div>
+
+      <div class="q-card" id="emCard">
+        <img class="q-watermark-bg" id="emWmImg" src="assets/logo.png" alt="">
+        <div class="q-watermark-stamp"><span class="polar-sig">made by <strong>polar</strong></span></div>
+        <div class="q-content">
+          <div class="q-tags">
+            <div class="q-tag-group">
+              <span class="q-tag unit" id="emUnitTag">مقالي</span>
+              <span class="q-tag">اختياري لحفظ المقالي</span>
+            </div>
+            <img class="q-corner-logo" id="emCornerLogo" src="assets/logo.png" alt="POLAR Logo">
+          </div>
+          <div class="q-text" id="emText"></div>
+          <div class="options-list" id="emOptions"></div>
+          <div id="emExpHost"></div>
+        </div>
+      </div>
+
+      <div class="nav-row">
+        <button class="btn" id="emPrev" onclick="stepEssayMcq(-1)">→ السابق</button>
+        <button class="btn btn-primary" id="emNext" onclick="stepEssayMcq(1)">التالي ←</button>
+      </div>
+    </div>
+
+    <div id="essay-cards-pane" style="display:none;">
+      <div class="panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div class="chips" id="essayFilterChips"></div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-sm" onclick="toggleAllEssays(true)">إظهار كل الحلول</button>
+          <button class="btn btn-sm" onclick="toggleAllEssays(false)">إخفاء الكل</button>
+        </div>
+      </div>
+      <div id="essayCardsHost"></div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 4: RESULT CERTIFICATE & REVIEW ==================== -->
+  <section id="view-result" class="view">
+    <div class="cert-card" id="certCard">
+      <div class="cert-corner tl"></div>
+      <div class="cert-corner tr"></div>
+      <div class="cert-corner bl"></div>
+      <div class="cert-corner br"></div>
+
+      <img class="cert-logo" id="certLogo" src="assets/logo.png" alt="POLAR Logo">
+      <div class="cert-kicker" id="certKicker">شهادة نتيجة امتحان السلوك الإداري</div>
+      <div class="cert-student" id="certStudent">طالب كلية التجارة</div>
+      <div class="cert-exam-name" id="certExamName">محاكاة امتحان الكلية</div>
+
+      <div class="cert-score-wrap tabular">
+        <span class="cert-score-big" id="certScore">0 / 0</span>
+        <span class="cert-pct" id="certPct">(0%)</span>
+      </div>
+      <div class="cert-grade" id="certGrade">امتياز</div>
+
+      <div class="cert-split tabular" id="certSplit" style="display:none;"></div>
+
+      <div class="cert-rank-box tabular" id="certRankBox">
+        <div class="cert-rank-kicker" id="certRankKicker">ترتيبك في لوحة الشرف</div>
+        <div class="cert-rank-main" id="certRankMain">جارٍ حساب ترتيبك...</div>
+        <div class="cert-rank-sub" id="certRankSub" style="display:none;"></div>
+      </div>
+      <div class="sync-status" id="certSyncStatus"></div>
+      <div><div class="cert-wish">نتمنى لكم النجاح والتوفيق</div></div>
+
+      <div class="cert-footer-sig">
+        <span class="polar-sig" style="color:var(--gold-light);font-size:0.94rem;">made by <strong>polar</strong></span>
+        <span>•</span>
+        <span id="certDate" class="tabular"></span>
+      </div>
+    </div>
+
+    <div class="nav-row" style="justify-content:center; margin-bottom:20px;">
+      <button class="btn btn-primary" id="resLbBtn" onclick="openLeaderboard(lastResultLbTab)">قائمة أفضل 10</button>
+      <button class="btn" onclick="startMistakesMode()">مراجعة أخطائي فقط</button>
+      <button class="btn" id="toggleReviewBtn" onclick="toggleReviewList()" style="display:none;">عرض مراجعة الإجابات بالتعليل</button>
+      <button class="btn" onclick="goHome()">العودة للرئيسية</button>
+    </div>
+
+    <div id="reviewListHost" style="display:none;"></div>
+  </section>
+
+  <!-- ==================== VIEW 5: TOP 10 LEADERBOARD ==================== -->
+  <section id="view-leaderboard" class="view">
+    <div class="lb-header-card">
+      <div>
+        <div class="lb-title" id="lbHeaderTitle">لوحة الشرف — أفضل 10 في محاكاة الكلية</div>
+        <div class="lb-sub" id="lbStatsSub">أعلى 10 طلاب مرتبين بالدرجة ثم سرعة الحل</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm btn-primary" onclick="fetchTop10()">تحديث القائمة</button>
+        <img class="q-corner-logo" id="lbCornerLogo" src="assets/logo.png" alt="POLAR Logo">
+      </div>
+    </div>
+
+    <div class="subtabs">
+      <button class="subtab-btn active" id="tabLbMock" onclick="switchLbTab('mock')">أفضل 10 — محاكاة الكلية</button>
+      <button class="subtab-btn" id="tabLbTrain" onclick="switchLbTab('train')">أفضل 10 — التدريب الشامل</button>
+    </div>
+
+    <div id="lbListHost"></div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:8px;">
+      <button class="btn btn-sm" onclick="goHome()">العودة للرئيسية</button>
+      <button class="admin-link-btn" onclick="openAdminGate()">سجل جميع الطلاب (لوحة الليدر)</button>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 6: LEADER ADMIN ALL RESULTS ==================== -->
+  <section id="view-admin" class="view">
+    <div class="lb-header-card">
+      <div>
+        <div class="lb-title">لوحة الليدر — سجل جميع الطلاب والدرجات</div>
+        <div class="lb-sub" id="adminSub">عرض كامل لكل من حل الامتحان بالاسم والدرجة وتفصيل الوحدات</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-sm btn-primary" onclick="fetchAdminAll()">تحديث السجل</button>
+        <button class="btn btn-sm" onclick="exportAdminCsv()">تصدير Excel (CSV)</button>
+        <img class="q-corner-logo" id="admCornerLogo" src="assets/logo.png" alt="POLAR Logo">
+      </div>
+    </div>
+
+    <div class="stats-strip tabular" style="margin-bottom:16px;">
+      <div class="stat-pill"><span class="stat-num" id="admTotal">0</span><span class="stat-lbl">إجمالي التسليمات</span></div>
+      <div class="stat-pill"><span class="stat-num" id="admUnique">0</span><span class="stat-lbl">عدد الطلاب</span></div>
+      <div class="stat-pill"><span class="stat-num" id="admAvg">0%</span><span class="stat-lbl">متوسط المحاكاة</span></div>
+      <div class="stat-pill"><span class="stat-num" id="admMax">0 / 0</span><span class="stat-lbl">أعلى درجة محاكاة</span></div>
+    </div>
+
+    <div class="panel">
+      <div class="admin-controls">
+        <input type="text" id="adminSearchInput" class="admin-search" placeholder="ابحث باسم الطالب..." oninput="renderAdminTable()">
+        <select id="adminExamFilter" class="admin-select" onchange="renderAdminTable()">
+          <option value="all">جميع الامتحانات</option>
+          <option value="محاكاة امتحان الكلية">محاكاة امتحان الكلية</option>
+          <option value="التدريب الشامل">التدريب الشامل</option>
+          <option value="حفظ المقالي">حفظ المقالي</option>
+        </select>
+        <select id="adminSortSelect" class="admin-select" onchange="renderAdminTable()">
+          <option value="score">الترتيب: الأعلى درجة</option>
+          <option value="newest">الترتيب: الأحدث أولاً</option>
+        </select>
+      </div>
+      <div id="adminTableHost"></div>
+    </div>
+
+    <div class="nav-row">
+      <button class="btn btn-sm" onclick="openLeaderboard()">العودة لقائمة أفضل 10</button>
+      <button class="btn btn-sm btn-danger" onclick="logoutAdmin()">إغلاق لوحة الليدر</button>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-wish">نتمنى لكم النجاح والتوفيق</div>
+    <div class="footer-brand">
+      <img class="footer-logo" id="ftrLogo" src="assets/logo.png" alt="POLAR Logo" onclick="handleFooterLogoTap()" style="cursor:pointer;">
+      <span class="polar-sig">made by <strong>polar</strong></span>
+    </div>
+  </div>
+</footer>
+
+<!-- Custom Confirmation Modal -->
+<div class="modal-backdrop" id="confirmModal">
+  <div class="modal-card">
+    <div class="modal-title" id="modalTitle">تأكيد</div>
+    <div class="modal-text" id="modalText"></div>
+    <input type="text" id="modalInput" class="modal-input" style="display:none;" autocomplete="off">
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="modalOkBtn">تأكيد</button>
+      <button class="btn" id="modalCancelBtn">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
