@@ -91,8 +91,22 @@ let session = {
   idx: 0,
   timerHandle: null,
   reviewItems: [],
-  retryAns: {}
+  retryAns: {},
+  customAns: {},
+  customDurationSec: 0,
+  customEndsAt: null,
+  customTimerHandle: null
 };
+
+let customConfig = {
+  unitIds: new Set(),
+  count: "all", // '10' | '20' | '30' | 'all'
+  type: "all",  // 'all' | 'mcq' | 'tf'
+  shuffle: true,
+  timerMins: 0
+};
+
+let lastWeakestUnitId = null;
 
 let essayIdx = 0;
 let essayCardFilter = "all"; // 'all' | unit.id (number)
@@ -434,6 +448,7 @@ function syncFromStorageRaw_(raw) {
 
 function refreshVisibleView_() {
   const homeActive = document.getElementById("view-home").classList.contains("active");
+  const customActive = document.getElementById("view-custom") && document.getElementById("view-custom").classList.contains("active");
   const quizActive = document.getElementById("view-quiz").classList.contains("active");
   const essayActive = document.getElementById("view-essay").classList.contains("active");
   const resultActive = document.getElementById("view-result").classList.contains("active");
@@ -441,6 +456,8 @@ function refreshVisibleView_() {
   if (homeActive) {
     buildHomeFilters();
     updateHomeUI();
+  } else if (customActive) {
+    renderCustomBuilder_();
   } else if (quizActive) {
     if (session.mode === "mock") {
       if (!state.mock || state.mock.submitted) {
@@ -456,7 +473,7 @@ function refreshVisibleView_() {
       session.idx = Math.min(Math.max(0, state.mock.idx || 0), Math.max(0, session.list.length - 1));
       renderQuiz();
       startMockTimer();
-    } else if (session.mode === "train") {
+    } else if (session.mode === "train" || session.mode === "custom") {
       renderQuiz();
     } else if (session.mode === "mistakes") {
       session.list = QUESTIONS.filter(q => state.mistakes[q.id]);
@@ -484,7 +501,7 @@ window.addEventListener("storage", e => {
 });
 
 function initLogos() {
-  ["hdrLogo", "heroLogo", "ftrLogo", "certLogo", "qzWmImg", "emWmImg", "qzCornerLogo", "emCornerLogo", "lbCornerLogo", "admCornerLogo"].forEach(id => {
+  ["hdrLogo", "heroLogo", "ftrLogo", "certLogo", "qzWmImg", "emWmImg", "qzCornerLogo", "emCornerLogo", "lbCornerLogo", "admCornerLogo", "customCornerLogo"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.src = LOGO_SRC;
   });
@@ -547,6 +564,9 @@ function toggleTheme() {
 
 /* ==================== VIEWS & HOME ==================== */
 function showView(name) {
+  if (name !== "quiz") {
+    stopCustomTimer_();
+  }
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   const target = document.getElementById("view-" + name);
   if (target) target.classList.add("active");
@@ -702,6 +722,7 @@ function startTraining() {
 }
 
 function launchTrainingNow_(list) {
+  stopCustomTimer_();
   session.mode = "train";
   session.list = list;
   let lbl = "التدريب الشامل";
@@ -723,6 +744,7 @@ function startMistakesMode() {
     openInfoModal("لا توجد أخطاء مسجلة", "ممتاز! ليس لديك أي أخطاء محفوظة حالياً للمراجعة. أي سؤال تخطئ فيه في التدريب أو المحاكاة سيظهر هنا تلقائياً.");
     return;
   }
+  stopCustomTimer_();
   session.mode = "mistakes";
   session.title = "مراجعة أخطائي";
   session.list = list;
@@ -730,6 +752,264 @@ function startMistakesMode() {
   session.retryAns = {};
   showView("quiz");
   renderQuiz();
+}
+
+/* ==================== CUSTOM QUIZ BUILDER ==================== */
+function openCustomBuilder() {
+  if (!customConfig.unitIds.size && UNITS.length) {
+    customConfig.unitIds = new Set(UNITS.map(u => u.id));
+  }
+  renderCustomBuilder_();
+  showView("custom");
+}
+
+function renderCustomBuilder_() {
+  buildCustomUnitChips_();
+  document.querySelectorAll("#customCountChips .chip").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.count === customConfig.count);
+  });
+  document.querySelectorAll("#customTypeChips .chip").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.type === customConfig.type);
+  });
+  const shufEl = document.getElementById("customShuffleToggle");
+  if (shufEl) shufEl.checked = !!customConfig.shuffle;
+
+  const timerInp = document.getElementById("customTimerInput");
+  if (timerInp) timerInp.value = String(customConfig.timerMins || 0);
+  syncCustomTimerPresetChips_();
+  updateCustomSummary_();
+}
+
+function buildCustomUnitChips_() {
+  const host = document.getElementById("customUnitChips");
+  if (!host) return;
+  let html = "";
+  UNITS.forEach(u => {
+    const cnt = QUESTIONS.filter(q => q.unit === u.id).length;
+    const isSel = customConfig.unitIds.has(u.id);
+    html += `<button type="button" class="chip unit-chip ${isSel ? 'active' : ''}" data-unit-id="${u.id}" aria-pressed="${isSel}" onclick="toggleCustomUnit(${u.id})">
+      <span class="chip-check" aria-hidden="true">${isSel ? '✓' : '○'}</span>
+      <span>${escapeHtml(u.name)} (${cnt})</span>
+    </button>`;
+  });
+  host.innerHTML = html || `<span style="font-size:0.84rem;color:var(--text-muted);">لا توجد وحدات متاحة.</span>`;
+}
+
+function toggleCustomUnit(unitId) {
+  if (customConfig.unitIds.has(unitId)) customConfig.unitIds.delete(unitId);
+  else customConfig.unitIds.add(unitId);
+  buildCustomUnitChips_();
+  updateCustomSummary_();
+}
+
+function customSelectAllUnits(selectAll) {
+  customConfig.unitIds = selectAll ? new Set(UNITS.map(u => u.id)) : new Set();
+  buildCustomUnitChips_();
+  updateCustomSummary_();
+}
+
+function setCustomCount(val) {
+  customConfig.count = val === "all" ? "all" : String(val);
+  document.querySelectorAll("#customCountChips .chip").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.count === customConfig.count);
+  });
+  updateCustomSummary_();
+}
+
+function setCustomType(t) {
+  customConfig.type = (t === "mcq" || t === "tf") ? t : "all";
+  document.querySelectorAll("#customTypeChips .chip").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.type === customConfig.type);
+  });
+  updateCustomSummary_();
+}
+
+function setCustomShuffle(checked) {
+  customConfig.shuffle = !!checked;
+}
+
+function syncCustomTimerPresetChips_() {
+  const mins = Math.max(0, Math.round(toNum_(customConfig.timerMins, 0)));
+  document.querySelectorAll("#customTimerChips .chip").forEach(btn => {
+    btn.classList.toggle("active", Number(btn.dataset.mins) === mins);
+  });
+}
+
+function setCustomTimerPreset(mins) {
+  const clamped = Math.max(0, Math.min(180, Math.round(toNum_(mins, 0))));
+  customConfig.timerMins = clamped;
+  const inp = document.getElementById("customTimerInput");
+  if (inp) inp.value = String(clamped);
+  syncCustomTimerPresetChips_();
+  updateCustomSummary_();
+}
+
+function onCustomTimerInput(val) {
+  const parsed = parseInt(val, 10);
+  const clamped = Number.isFinite(parsed) ? Math.max(0, Math.min(180, parsed)) : 0;
+  customConfig.timerMins = clamped;
+  syncCustomTimerPresetChips_();
+  updateCustomSummary_();
+}
+
+function getCustomFilteredQuestions_() {
+  return QUESTIONS.filter(q => {
+    if (!customConfig.unitIds.has(q.unit)) return false;
+    if (customConfig.type === "mcq" && q.tf) return false;
+    if (customConfig.type === "tf" && !q.tf) return false;
+    return true;
+  });
+}
+
+function updateCustomSummary_() {
+  const match = getCustomFilteredQuestions_().length;
+  const targetCount = customConfig.count === "all" ? match : Math.min(match, Math.max(1, parseInt(customConfig.count, 10) || match));
+  const matchEl = document.getElementById("customMatchCount");
+  const sessEl = document.getElementById("customSessionCount");
+  const timerEl = document.getElementById("customTimerSummary");
+  const warnEl = document.getElementById("customWarnText");
+  const startBtn = document.getElementById("startCustomQuizBtn");
+
+  if (matchEl) matchEl.textContent = formatQuestionsCount_(match);
+  if (sessEl) sessEl.textContent = targetCount > 0 ? formatQuestionsCount_(targetCount) : "0 سؤال";
+  if (timerEl) {
+    const m = Math.max(0, Math.round(toNum_(customConfig.timerMins, 0)));
+    timerEl.textContent = m > 0 ? `${m} دقيقة` : "بدون مؤقت";
+  }
+
+  let warn = "";
+  if (customConfig.unitIds.size === 0) {
+    warn = "اختر وحدة دراسية واحدة على الأقل لبدء الاختبار المخصص.";
+  } else if (match === 0) {
+    warn = "لا توجد أسئلة مطابقة للوحدات أو نوع السؤال المحدد. جرّب تعديل الاختيارات.";
+  }
+
+  if (warnEl) {
+    warnEl.style.display = warn ? "block" : "none";
+    warnEl.textContent = warn;
+  }
+  if (startBtn) startBtn.disabled = !!(warn || targetCount === 0);
+}
+
+function shuffleArray_(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+function startCustomQuiz() {
+  const matched = getCustomFilteredQuestions_();
+  if (!matched.length) {
+    openInfoModal("لا توجد أسئلة مطابقة", "اختر وحدة دراسية واحدة على الأقل وتأكد من وجود أسئلة مطابقة لنوع السؤال المختار.");
+    return;
+  }
+  let pool = customConfig.shuffle ? shuffleArray_(matched) : matched.slice();
+  if (customConfig.count !== "all") {
+    const limit = Math.max(1, parseInt(customConfig.count, 10) || pool.length);
+    pool = pool.slice(0, limit);
+  }
+
+  const mins = Math.max(0, Math.min(180, Math.round(toNum_(customConfig.timerMins, 0))));
+  const durationSec = mins * 60;
+
+  stopCustomTimer_();
+  session.mode = "custom";
+  session.title = `اختبار مخصص (${formatQuestionsCount_(pool.length)})`;
+  session.list = pool;
+  session.idx = 0;
+  session.customAns = {};
+  session.customDurationSec = durationSec;
+  session.customEndsAt = durationSec > 0 ? Date.now() + durationSec * 1000 : null;
+
+  showView("quiz");
+  renderQuiz();
+  if (durationSec > 0) {
+    startCustomTimer_();
+  }
+}
+
+function getCustomRemainingSec_() {
+  if (session.mode !== "custom" || !session.customDurationSec || !session.customEndsAt) return 0;
+  return Math.max(0, Math.ceil((session.customEndsAt - Date.now()) / 1000));
+}
+
+function stopCustomTimer_() {
+  if (session.customTimerHandle) {
+    clearInterval(session.customTimerHandle);
+    session.customTimerHandle = null;
+  }
+  session.customEndsAt = null;
+}
+
+function tickCustomTimer_() {
+  if (session.mode !== "custom" || !session.customDurationSec || !session.customEndsAt) {
+    stopCustomTimer_();
+    return;
+  }
+  const rem = getCustomRemainingSec_();
+  const timerEl = document.getElementById("qzTimer");
+  const quizActive = document.getElementById("view-quiz").classList.contains("active");
+  if (quizActive && timerEl) {
+    const urgentAt = Math.min(300, Math.max(60, Math.floor(session.customDurationSec / 5)));
+    timerEl.textContent = formatTime(rem);
+    timerEl.classList.toggle("urgent", rem <= urgentAt);
+  }
+  if (rem <= 0) {
+    stopCustomTimer_();
+    finishCustomSession_(true);
+  }
+}
+
+function startCustomTimer_() {
+  if (session.customTimerHandle) {
+    clearInterval(session.customTimerHandle);
+    session.customTimerHandle = null;
+  }
+  if (session.mode !== "custom" || !session.customDurationSec || !session.customEndsAt) return;
+  tickCustomTimer_();
+  if (session.customEndsAt) {
+    session.customTimerHandle = setInterval(tickCustomTimer_, 1000);
+  }
+}
+
+function finishCustomSession_(byTimeout) {
+  stopCustomTimer_();
+  const ansMap = session.customAns || {};
+  let ok = 0, solved = 0;
+  const rev = [];
+  session.list.forEach((q, idx) => {
+    const ch = ansMap[q.id];
+    const isAnswered = ch !== undefined;
+    if (isAnswered) solved++;
+    const isOk = isAnswered && ch === q.ans;
+    if (isOk) ok++;
+    rev.push({ num: idx + 1, q, chosen: ch, isOk });
+  });
+
+  const denom = byTimeout ? session.list.length : (solved > 0 ? solved : session.list.length);
+  const unitBreakdown = computeUnitBreakdown_(session.list, ansMap, !byTimeout && solved > 0)
+    .filter(b => b.denom > 0);
+  const isPartial = !byTimeout && solved < session.list.length;
+
+  lastResultLbTab = "mock";
+  showCertificate({
+    examName: byTimeout
+      ? `اختبار مخصص (انتهى الوقت — ${formatQuestionsCount_(session.list.length)})`
+      : `اختبار مخصص (تم حل ${solved} من ${session.list.length})`,
+    score: ok,
+    total: denom,
+    isPartial,
+    solvedCount: solved,
+    sessionTotal: session.list.length,
+    unitBreakdown,
+    reviewItems: rev,
+    syncPayload: null
+  });
 }
 
 function startMockExam() {
@@ -776,6 +1056,7 @@ function startMockExam() {
 }
 
 function launchMockExamNow_() {
+  stopCustomTimer_();
   if (state.mock && !state.mock.submitted) {
     if (getMockRemainingSec_() <= 0) {
       submitMockExam(true);
@@ -896,6 +1177,7 @@ function startMockTimer() {
 function getCurrentAnswerMap() {
   if (session.mode === "mock") return state.mock ? state.mock.ans : {};
   if (session.mode === "mistakes") return session.retryAns;
+  if (session.mode === "custom") return session.customAns;
   return state.trainAns;
 }
 
@@ -905,6 +1187,7 @@ function renderQuiz() {
   const ansMap = getCurrentAnswerMap();
   const chosen = ansMap[q.id];
   const isMock = session.mode === "mock";
+  const isTimedCustom = session.mode === "custom" && session.customDurationSec > 0;
 
   document.getElementById("qzModeLabel").textContent = session.title;
   document.getElementById("qzCounter").textContent = `سؤال ${session.idx + 1} / ${session.list.length}`;
@@ -941,7 +1224,16 @@ function renderQuiz() {
     badEl.style.display = "inline-flex";
     okEl.textContent = `صح: ${ok}`;
     badEl.textContent = `خطأ: ${bad}`;
-    timerEl.style.display = "none";
+    if (isTimedCustom) {
+      timerEl.style.display = "inline-flex";
+      const rem = getCustomRemainingSec_();
+      const urgentAt = Math.min(300, Math.max(60, Math.floor(session.customDurationSec / 5)));
+      timerEl.textContent = formatTime(rem);
+      timerEl.classList.toggle("urgent", rem <= urgentAt);
+    } else {
+      timerEl.style.display = "none";
+      timerEl.classList.remove("urgent");
+    }
     flagBtn.style.display = "none";
     finishBtn.textContent = "عرض النتيجة";
   }
@@ -1012,6 +1304,11 @@ function selectOption(optIdx) {
     state.mock.idx = session.idx;
     saveState();
     renderQuiz();
+    return;
+  }
+
+  if (session.mode === "custom" && session.customDurationSec > 0 && getCustomRemainingSec_() <= 0) {
+    finishCustomSession_(true);
     return;
   }
 
@@ -1086,6 +1383,10 @@ function jumpQ(i) {
 }
 
 function finishCurrentSession() {
+  if (session.mode === "custom") {
+    finishCustomSession_(false);
+    return;
+  }
   if (session.mode === "mock") {
     if (!state.mock || state.mock.submitted) return;
     const answered = Object.keys(state.mock.ans).length;
@@ -1513,6 +1814,8 @@ function showCertificate(opts) {
     splitEl.innerHTML = "";
   }
 
+  renderWeakPointAnalytics_(breakdown);
+
   const now = new Date();
   document.getElementById("certDate").textContent = now.toLocaleDateString("ar-EG", { year: "numeric", month: "short", day: "numeric" });
 
@@ -1538,6 +1841,102 @@ function showCertificate(opts) {
     submitScoreToCloud(opts.syncPayload);
   }
   showView("result");
+}
+
+function getAccuracyLevel_(pct) {
+  if (pct >= 80) return "level-ok";
+  if (pct >= 60) return "level-gold";
+  return "level-bad";
+}
+
+function renderWeakPointAnalytics_(breakdown) {
+  const card = document.getElementById("weakPointCard");
+  const listEl = document.getElementById("weakPointList");
+  const badgeEl = document.getElementById("weakPointBadge");
+  const subEl = document.getElementById("weakPointSub");
+  const btnEl = document.getElementById("trainWeakestBtn");
+  if (!card || !listEl) return;
+
+  const valid = (Array.isArray(breakdown) ? breakdown : [])
+    .filter(b => b && b.denom > 0)
+    .map(b => {
+      const pct = Math.min(100, Math.round((b.ok / b.denom) * 100));
+      const wrong = Math.max(0, b.denom - b.ok);
+      return Object.assign({}, b, { pct, wrong, level: getAccuracyLevel_(pct) });
+    });
+
+  if (!valid.length) {
+    lastWeakestUnitId = null;
+    card.style.display = "none";
+    listEl.innerHTML = "";
+    return;
+  }
+
+  // Sort copy to find lowest-scoring unit (lowest accuracy, then most wrong answers)
+  const weakest = valid.slice().sort((a, b) => (a.pct - b.pct) || (b.wrong - a.wrong) || (a.id - b.id))[0];
+  lastWeakestUnitId = weakest ? weakest.id : null;
+
+  const allPerfect = valid.every(b => b.pct === 100);
+  if (subEl) {
+    subEl.textContent = allPerfect
+      ? "أداء رائع! حققت دقة 100% في جميع الوحدات التي أجبت عنها."
+      : "نسبة الدقة في كل وحدة دراسية بناءً على إجاباتك في هذه الجلسة";
+  }
+
+  if (badgeEl) {
+    badgeEl.style.display = "inline-flex";
+    badgeEl.className = `analytics-badge ${weakest.level}`;
+    badgeEl.textContent = allPerfect
+      ? `أعلى إتقان: ${weakest.pct}%`
+      : `أضعف فصل: ${weakest.shortName} (${weakest.pct}%)`;
+  }
+
+  listEl.innerHTML = valid.map(b => {
+    const isWeakest = !allPerfect && b.id === weakest.id;
+    const itemCls = `analytics-item ${isWeakest ? `is-weakest ${b.level}` : ""}`;
+    const pillHtml = isWeakest
+      ? `<span class="analytics-weak-pill ${b.level}">الأكثر حاجة للمراجعة</span>`
+      : "";
+    return `
+      <div class="${itemCls}">
+        <div class="analytics-item-top">
+          <div class="analytics-unit-wrap">
+            <span class="analytics-unit-name">${escapeHtml(b.name)}</span>
+            ${pillHtml}
+          </div>
+          <div class="analytics-unit-stats tabular">
+            <span class="analytics-score">${b.ok} / ${b.denom}</span>
+            <span class="analytics-pct ${b.level}">${b.pct}%</span>
+          </div>
+        </div>
+        <div class="analytics-bar-track" role="progressbar" aria-valuenow="${b.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${escapeHtml(b.name)}: ${b.pct}%">
+          <div class="analytics-bar-fill ${b.level}" style="width:${b.pct}%;"></div>
+        </div>
+      </div>`;
+  }).join("");
+
+  if (btnEl) {
+    btnEl.disabled = lastWeakestUnitId === null;
+    btnEl.textContent = "تدرّب على أضعف فصل الآن";
+  }
+  card.style.display = "block";
+}
+
+function trainWeakestUnit() {
+  if (lastWeakestUnitId === null) {
+    openInfoModal("لا توجد وحدة محددة", "حل بعض الأسئلة أولاً ليتم تحليل أدائك وتحديد أضعف فصل.");
+    return;
+  }
+  const unitList = QUESTIONS.filter(q => q.unit === lastWeakestUnitId);
+  if (!unitList.length) {
+    openInfoModal("لا توجد أسئلة متاحة", "لا توجد أسئلة مسجلة لهذه الوحدة حالياً.");
+    return;
+  }
+  stopCustomTimer_();
+  homeUnit = lastWeakestUnitId;
+  homeType = "all";
+  buildHomeFilters();
+  launchTrainingNow_(unitList);
 }
 
 function toggleReviewList() {
@@ -2111,7 +2510,7 @@ function updateLiveHud_() {
     if (gradeSub) gradeSub.style.display = "none";
   }
 
-  if (!isCloudConfigured_()) {
+  if (session.mode === "custom" || !isCloudConfigured_()) {
     const bd = computeUnitBreakdown_(session.list, ansMap, true).filter(b => b.total > 0);
     rankCard.classList.remove("is-top10");
     rankLbl.textContent = "أداء الوحدات";
@@ -2686,6 +3085,7 @@ async function initApp_() {
     UNITS = Array.isArray(data.units) ? data.units : [];
     UNIT_BY_ID = {};
     UNITS.forEach(u => { UNIT_BY_ID[u.id] = u; });
+    customConfig.unitIds = new Set(UNITS.map(u => u.id));
 
     QUESTIONS = Array.isArray(data.questions) ? data.questions : [];
     Q_BY_ID = {};

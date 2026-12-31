@@ -107,6 +107,18 @@
         </div>
         <div class="mode-cta">راجع أخطائي ←</div>
       </div>
+
+      <div class="mode-card custom-span" role="button" tabindex="0" onclick="openCustomBuilder()" onkeydown="handleCardKey_(event, openCustomBuilder)">
+        <div>
+          <div class="mode-top">
+            <span class="mode-badge">تخصيص كامل</span>
+            <span class="mode-badge">مؤقت اختياري</span>
+          </div>
+          <div class="mode-title">باني اختبار مخصص</div>
+          <div class="mode-desc">اختر الوحدات الدراسية، عدد الأسئلة، نوعها، خلط الترتيب، ومؤقت العد التنازلي كما يناسبك دون التأثير على التدريب الشامل أو المحاكاة.</div>
+        </div>
+        <div class="mode-cta">صمّم اختبارك الآن ←</div>
+      </div>
     </div>
 
     <div class="lb-home-card" role="button" tabindex="0" onclick="openLeaderboard('mock')" onkeydown="handleCardKey_(event, function(){ openLeaderboard('mock'); })">
@@ -141,7 +153,104 @@
     </div>
   </section>
 
-  <!-- ==================== VIEW 2: QUIZ ENGINE (TRAINING / MOCK / MISTAKES) ==================== -->
+  <!-- ==================== VIEW 1B: CUSTOM QUIZ BUILDER ==================== -->
+  <section id="view-custom" class="view">
+    <div class="lb-header-card">
+      <div>
+        <div class="lb-title">باني اختبار مخصص</div>
+        <div class="lb-sub">صمّم جلسة تدريب على مقاسك مع الحفاظ الكامل على تقدمك في التدريب الشامل والمحاكاة</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <img class="q-corner-logo" id="customCornerLogo" src="assets/logo.png" alt="POLAR Logo">
+      </div>
+    </div>
+
+    <div class="panel custom-builder-panel">
+      <div class="custom-group">
+        <div class="custom-group-head">
+          <span class="custom-group-title">1. اختر الوحدات الدراسية (متعدد الاختيار)</span>
+          <div class="custom-quick-actions">
+            <button type="button" class="btn btn-sm" onclick="customSelectAllUnits(true)">تحديد الكل</button>
+            <button type="button" class="btn btn-sm" onclick="customSelectAllUnits(false)">إلغاء الكل</button>
+          </div>
+        </div>
+        <div class="chips" id="customUnitChips"></div>
+      </div>
+
+      <div class="custom-row-grid">
+        <div class="custom-group">
+          <div class="custom-group-title">2. عدد الأسئلة</div>
+          <div class="chips" id="customCountChips">
+            <button type="button" class="chip" data-count="10" onclick="setCustomCount('10')">10</button>
+            <button type="button" class="chip" data-count="20" onclick="setCustomCount('20')">20</button>
+            <button type="button" class="chip" data-count="30" onclick="setCustomCount('30')">30</button>
+            <button type="button" class="chip active" data-count="all" onclick="setCustomCount('all')">الكل</button>
+          </div>
+        </div>
+
+        <div class="custom-group">
+          <div class="custom-group-title">3. نوع السؤال</div>
+          <div class="chips" id="customTypeChips">
+            <button type="button" class="chip active" data-type="all" onclick="setCustomType('all')">الكل</button>
+            <button type="button" class="chip" data-type="mcq" onclick="setCustomType('mcq')">اختيار من متعدد</button>
+            <button type="button" class="chip" data-type="tf" onclick="setCustomType('tf')">صواب وخطأ</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="custom-row-grid">
+        <div class="custom-group">
+          <div class="custom-group-title">4. ترتيب الأسئلة</div>
+          <label class="toggle-row" for="customShuffleToggle">
+            <input type="checkbox" id="customShuffleToggle" class="toggle-input" checked onchange="setCustomShuffle(this.checked)">
+            <span class="toggle-switch" aria-hidden="true"></span>
+            <span class="toggle-label">خلط ترتيب الأسئلة عشوائياً</span>
+          </label>
+        </div>
+
+        <div class="custom-group">
+          <div class="custom-group-title">5. مؤقت العد التنازلي (اختياري)</div>
+          <div class="chips" id="customTimerChips" style="margin-bottom:10px;">
+            <button type="button" class="chip active" data-mins="0" onclick="setCustomTimerPreset(0)">بدون مؤقت</button>
+            <button type="button" class="chip" data-mins="5" onclick="setCustomTimerPreset(5)">5 د</button>
+            <button type="button" class="chip" data-mins="10" onclick="setCustomTimerPreset(10)">10 د</button>
+            <button type="button" class="chip" data-mins="15" onclick="setCustomTimerPreset(15)">15 د</button>
+            <button type="button" class="chip" data-mins="30" onclick="setCustomTimerPreset(30)">30 د</button>
+            <button type="button" class="chip" data-mins="60" onclick="setCustomTimerPreset(60)">60 د</button>
+          </div>
+          <div class="custom-timer-input-row">
+            <label for="customTimerInput" class="custom-timer-lbl">مدة مخصصة (بالدقائق):</label>
+            <input type="number" id="customTimerInput" class="custom-num-input tabular" min="0" max="180" step="1" value="0" oninput="onCustomTimerInput(this.value)">
+          </div>
+        </div>
+      </div>
+
+      <div class="custom-summary-box tabular" id="customSummaryBox">
+        <div class="custom-summary-stats">
+          <div>
+            <span class="custom-sum-lbl">الأسئلة المتاحة بالفلتر:</span>
+            <strong class="custom-sum-val" id="customMatchCount">0</strong>
+          </div>
+          <div>
+            <span class="custom-sum-lbl">سيتم إطلاق جلسة من:</span>
+            <strong class="custom-sum-val gold" id="customSessionCount">0 سؤال</strong>
+          </div>
+          <div>
+            <span class="custom-sum-lbl">المؤقت:</span>
+            <strong class="custom-sum-val" id="customTimerSummary">بدون مؤقت</strong>
+          </div>
+        </div>
+        <div class="custom-warn" id="customWarnText" style="display:none;"></div>
+      </div>
+
+      <div class="nav-row" style="margin-top:16px;">
+        <button type="button" class="btn" onclick="goHome()">→ العودة للرئيسية</button>
+        <button type="button" class="btn btn-primary" id="startCustomQuizBtn" onclick="startCustomQuiz()">ابدأ الاختبار المخصص ←</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== VIEW 2: QUIZ ENGINE (TRAINING / MOCK / MISTAKES / CUSTOM) ==================== -->
   <section id="view-quiz" class="view">
     <div class="quiz-bar tabular">
       <div class="quiz-bar-left">
@@ -301,6 +410,25 @@
         <span class="polar-sig" style="color:var(--gold-light);font-size:0.94rem;">made by <strong>polar</strong></span>
         <span>•</span>
         <span id="certDate" class="tabular"></span>
+      </div>
+    </div>
+
+    <div class="panel analytics-card" id="weakPointCard" style="display:none;">
+      <div class="analytics-head">
+        <div>
+          <div class="analytics-title">تحليل الأداء ونقاط الضعف حسب الوحدات</div>
+          <div class="analytics-sub" id="weakPointSub">نسبة الدقة في كل وحدة دراسية بناءً على إجاباتك في هذه الجلسة</div>
+        </div>
+        <span class="analytics-badge" id="weakPointBadge" style="display:none;"></span>
+      </div>
+      <div class="analytics-list tabular" id="weakPointList"></div>
+      <div class="analytics-legend">
+        <span class="legend-item"><span class="legend-dot ok"></span>ممتاز (80% فأكثر)</span>
+        <span class="legend-item"><span class="legend-dot gold"></span>متوسط (60–79%)</span>
+        <span class="legend-item"><span class="legend-dot bad"></span>يحتاج مراجعة (أقل من 60%)</span>
+      </div>
+      <div class="analytics-cta-row">
+        <button type="button" class="btn btn-primary" id="trainWeakestBtn" onclick="trainWeakestUnit()">تدرّب على أضعف فصل الآن</button>
       </div>
     </div>
 
