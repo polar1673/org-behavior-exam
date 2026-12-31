@@ -1,0 +1,21 @@
+{
+  "name": "امتحان السلوك الإداري الشامل — made by polar",
+  "short_name": "السلوك الإداري",
+  "description": "ليدر الدفعة دايما معاكم — امتحان شامل وتدريب تفاعلي في السلوك الإداري (OB) بالتصحيح الفوري وقائمة أفضل 10",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [
+    {
+      "src": "assets/logo.png",
+      "sizes": "220x220",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

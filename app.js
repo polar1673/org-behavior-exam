@@ -1,6 +1,8 @@
 /* ==================== EXAM PLATFORM ENGINE (VANILLA ES6+) ==================== */
 const DATA_URL = "data/exam-data.json";
-const LOGO_SRC = "assets/logo.png";
+const LOGO_SRC = (typeof window !== "undefined" && window.__INLINE_LOGO_SRC__)
+  ? window.__INLINE_LOGO_SRC__
+  : "assets/logo.png";
 const LETTERS = ["أ", "ب", "ج", "د"];
 
 let APP_CONFIG = {
@@ -87,6 +89,7 @@ let homeType = "all"; // 'all' | 'mcq' | 'tf'
 let session = {
   mode: "train",
   title: "",
+  customBaseTitle: "صمّم امتحانك",
   list: [],
   idx: 0,
   timerHandle: null,
@@ -879,7 +882,7 @@ function updateCustomSummary_() {
 
   let warn = "";
   if (customConfig.unitIds.size === 0) {
-    warn = "اختر وحدة دراسية واحدة على الأقل لبدء الاختبار المخصص.";
+    warn = "اختر وحدة دراسية واحدة على الأقل لبدء الامتحان.";
   } else if (match === 0) {
     warn = "لا توجد أسئلة مطابقة للوحدات أو نوع السؤال المحدد. جرّب تعديل الاختيارات.";
   }
@@ -919,7 +922,8 @@ function startCustomQuiz() {
 
   stopCustomTimer_();
   session.mode = "custom";
-  session.title = `اختبار مخصص (${formatQuestionsCount_(pool.length)})`;
+  session.customBaseTitle = "صمّم امتحانك";
+  session.title = `صمّم امتحانك (${formatQuestionsCount_(pool.length)})`;
   session.list = pool;
   session.idx = 0;
   session.customAns = {};
@@ -995,12 +999,13 @@ function finishCustomSession_(byTimeout) {
   const unitBreakdown = computeUnitBreakdown_(session.list, ansMap, !byTimeout && solved > 0)
     .filter(b => b.denom > 0);
   const isPartial = !byTimeout && solved < session.list.length;
+  const baseTitle = session.customBaseTitle || "صمّم امتحانك";
 
   lastResultLbTab = "mock";
   showCertificate({
     examName: byTimeout
-      ? `اختبار مخصص (انتهى الوقت — ${formatQuestionsCount_(session.list.length)})`
-      : `اختبار مخصص (تم حل ${solved} من ${session.list.length})`,
+      ? `${baseTitle} (انتهى الوقت — ${formatQuestionsCount_(session.list.length)})`
+      : `${baseTitle} (تم حل ${solved} من ${session.list.length})`,
     score: ok,
     total: denom,
     isPartial,
@@ -1770,25 +1775,33 @@ function toggleAllEssays(open) {
 }
 
 /* ==================== RESULT CERTIFICATE & REVIEW ==================== */
+let lastCertData = null;
+
 function showCertificate(opts) {
   const pct = opts.total ? Math.round((opts.score / opts.total) * 100) : 0;
   let grade = "يحتاج إلى مراجعة";
   let gradeColor = "var(--bad)";
+  let gradeHex = "#ef4444";
   if (opts.isPartial) {
     grade = `نتيجة جزئية — تم حل ${opts.solvedCount} من ${opts.sessionTotal}`;
     gradeColor = "var(--gold-light)";
+    gradeHex = "#f3d77c";
   } else if (pct >= 90) {
     grade = "امتياز مع مرتبة الشرف";
     gradeColor = "var(--ok)";
+    gradeHex = "#10b981";
   } else if (pct >= 80) {
     grade = "جيد جداً";
     gradeColor = "var(--ok)";
+    gradeHex = "#10b981";
   } else if (pct >= 70) {
     grade = "جيد";
     gradeColor = "var(--gold-light)";
+    gradeHex = "#f3d77c";
   } else if (pct >= 60) {
     grade = "مقبول";
     gradeColor = "var(--warn)";
+    gradeHex = "#f59e0b";
   }
 
   const name = (state.studentName || "").trim() || "طالب كلية التجارة — جامعة بنها";
@@ -1817,7 +1830,32 @@ function showCertificate(opts) {
   renderWeakPointAnalytics_(breakdown);
 
   const now = new Date();
-  document.getElementById("certDate").textContent = now.toLocaleDateString("ar-EG", { year: "numeric", month: "short", day: "numeric" });
+  const dateStr = now.toLocaleDateString("ar-EG", { year: "numeric", month: "short", day: "numeric" });
+  document.getElementById("certDate").textContent = dateStr;
+
+  const courseName = APP_CONFIG.courseName || "السلوك الإداري";
+  const courseSub = APP_CONFIG.courseCode
+    ? `${APP_CONFIG.courseSubtitle || ""} (${APP_CONFIG.courseCode})`
+    : (APP_CONFIG.courseSubtitle || "");
+
+  lastCertData = {
+    studentName: name,
+    courseName,
+    courseSubtitle: courseSub,
+    examName: opts.examName || "",
+    score: toNum_(opts.score, 0),
+    total: toNum_(opts.total, 0),
+    pct,
+    grade,
+    gradeHex,
+    dateStr,
+    unitBreakdown: breakdown.map(b => ({
+      name: String(b.name || ""),
+      shortName: String(b.shortName || b.name || ""),
+      ok: toNum_(b.ok, 0),
+      denom: toNum_(b.denom, 0)
+    }))
+  };
 
   session.reviewItems = opts.reviewItems || [];
   const revHost = document.getElementById("reviewListHost");
@@ -1841,6 +1879,662 @@ function showCertificate(opts) {
     submitScoreToCloud(opts.syncPayload);
   }
   showView("result");
+}
+
+function getCertSnapshot_() {
+  const currentName = (state.studentName || "").trim() || "طالب كلية التجارة — جامعة بنها";
+  if (lastCertData) {
+    lastCertData.studentName = currentName;
+    return lastCertData;
+  }
+  const courseName = APP_CONFIG.courseName || "السلوك الإداري";
+  const scoreTxt = (document.getElementById("certScore")?.textContent || "0 / 0").trim();
+  const scoreParts = scoreTxt.split("/").map(s => parseInt(s.trim(), 10) || 0);
+  const pctTxt = (document.getElementById("certPct")?.textContent || "(0%)").replace(/[^\d]/g, "");
+  return {
+    studentName: currentName,
+    courseName,
+    courseSubtitle: APP_CONFIG.courseSubtitle || "",
+    examName: (document.getElementById("certExamName")?.textContent || "").trim(),
+    score: scoreParts[0] || 0,
+    total: scoreParts[1] || 0,
+    pct: parseInt(pctTxt, 10) || 0,
+    grade: (document.getElementById("certGrade")?.textContent || "").trim(),
+    gradeHex: "#f3d77c",
+    dateStr: (document.getElementById("certDate")?.textContent || "").trim() ||
+      new Date().toLocaleDateString("ar-EG", { year: "numeric", month: "short", day: "numeric" }),
+    unitBreakdown: []
+  };
+}
+
+let lastToastAnnounced_ = "";
+
+function showToast_(message, tone) {
+  const region = document.getElementById("toastRegion");
+  const live = document.getElementById("toastLive");
+  const modalOpen = document.getElementById("confirmModal")?.classList.contains("open");
+  if (!region || modalOpen) return;
+
+  while (region.children.length >= 3) {
+    region.firstElementChild.remove();
+  }
+
+  const toast = document.createElement("div");
+  const toneCls = tone === "bad" ? "toast-bad" : (tone === "ok" ? "toast-ok" : "");
+  toast.className = `toast-item ${toneCls}`.trim();
+
+  const msgSpan = document.createElement("span");
+  msgSpan.textContent = message;
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "toast-close";
+  closeBtn.setAttribute("aria-label", "إغلاق الإشعار");
+  closeBtn.textContent = "×";
+
+  toast.append(msgSpan, closeBtn);
+  region.append(toast);
+
+  let announced = String(message || "");
+  if (announced === lastToastAnnounced_) announced += "\u00A0";
+  lastToastAnnounced_ = announced;
+  if (typeof document.ariaNotify === "function") {
+    try { document.ariaNotify(message); } catch (e) {}
+  } else if (live) {
+    live.textContent = "";
+    requestAnimationFrame(() => { live.textContent = announced; });
+  }
+
+  let timerId = null;
+  let dismissed = false;
+  const dismissToast = (restoreTrigger) => {
+    if (dismissed) return;
+    dismissed = true;
+    clearTimeout(timerId);
+    const hadFocus = toast.contains(document.activeElement);
+    toast.classList.add("is-leaving");
+    setTimeout(() => {
+      const nextToastBtn = toast.nextElementSibling?.querySelector(".toast-close") ||
+        toast.previousElementSibling?.querySelector(".toast-close");
+      toast.remove();
+      if (restoreTrigger && hadFocus) {
+        if (nextToastBtn) nextToastBtn.focus({ preventScroll: true });
+        else document.getElementById("shareResultBtn")?.focus({ preventScroll: true });
+      }
+    }, 180);
+  };
+
+  const scheduleDismiss = () => {
+    clearTimeout(timerId);
+    timerId = setTimeout(() => {
+      if (toast.contains(document.activeElement)) {
+        scheduleDismiss();
+        return;
+      }
+      dismissToast(false);
+    }, 3200);
+  };
+
+  closeBtn.addEventListener("click", () => dismissToast(true));
+  toast.addEventListener("mouseenter", () => clearTimeout(timerId));
+  toast.addEventListener("mouseleave", scheduleDismiss);
+  toast.addEventListener("focusin", () => clearTimeout(timerId));
+  toast.addEventListener("focusout", scheduleDismiss);
+  scheduleDismiss();
+}
+
+function roundRectPath_(ctx, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
+
+function wrapCanvasLines_(ctx, text, maxWidth) {
+  const raw = String(text || "").trim();
+  if (!raw) return [];
+  const paragraphs = raw.split(/\n+/);
+  const lines = [];
+  paragraphs.forEach(p => {
+    const words = p.trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return;
+    let cur = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const candidate = cur + " " + words[i];
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        cur = candidate;
+      } else {
+        lines.push(cur);
+        cur = words[i];
+      }
+    }
+    lines.push(cur);
+  });
+  return lines;
+}
+
+function fitSingleLine_(ctx, text, maxWidth) {
+  const s = String(text || "").trim();
+  if (ctx.measureText(s).width <= maxWidth) return s;
+  let cut = s;
+  while (cut.length > 4 && ctx.measureText(cut + "…").width > maxWidth) {
+    cut = cut.slice(0, -1).trim();
+  }
+  return cut + "…";
+}
+
+function loadCertLogoImage_() {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      const domImg = document.getElementById("certLogo");
+      if (domImg && domImg.complete && domImg.naturalWidth > 0) resolve(domImg);
+      else resolve(null);
+    };
+    img.src = LOGO_SRC;
+  });
+}
+
+function canvasToPngBlob_(canvas) {
+  return new Promise((resolve, reject) => {
+    if (typeof canvas.toBlob === "function") {
+      canvas.toBlob(blob => {
+        if (blob) {
+          resolve(blob);
+          return;
+        }
+        try {
+          const dataUrl = canvas.toDataURL("image/png");
+          const bin = atob(dataUrl.split(",")[1]);
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          resolve(new Blob([arr], { type: "image/png" }));
+        } catch (err) {
+          reject(err);
+        }
+      }, "image/png");
+    } else {
+      try {
+        const dataUrl = canvas.toDataURL("image/png");
+        const bin = atob(dataUrl.split(",")[1]);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        resolve(new Blob([arr], { type: "image/png" }));
+      } catch (err) {
+        reject(err);
+      }
+    }
+  });
+}
+
+async function downloadCertificatePng() {
+  const btn = document.getElementById("downloadCertBtn");
+  const prevLabel = btn ? btn.textContent : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "جارٍ تجهيز الشهادة...";
+  }
+  try {
+    if (document.fonts) {
+      try {
+        await Promise.all([
+          document.fonts.load("900 56px 'Cairo'"),
+          document.fonts.load("800 36px 'Cairo'"),
+          document.fonts.load("700 26px 'Cairo'")
+        ]);
+      } catch (e) {}
+      try {
+        await document.fonts.ready;
+      } catch (e) {}
+    }
+
+    const info = getCertSnapshot_();
+    const logoImg = await loadCertLogoImage_();
+    const W = 1200;
+    const fontStack = "'Cairo', 'Segoe UI', Tahoma, Arial, sans-serif";
+
+    const scratch = document.createElement("canvas");
+    const mctx = scratch.getContext("2d");
+    mctx.direction = "rtl";
+
+    const kickerText = `شهادة نتيجة امتحان ${info.courseName}`;
+    mctx.font = `800 30px ${fontStack}`;
+    const kickerLines = wrapCanvasLines_(mctx, kickerText, 960);
+
+    mctx.font = `700 23px ${fontStack}`;
+    const subLines = info.courseSubtitle ? wrapCanvasLines_(mctx, info.courseSubtitle, 960) : [];
+
+    mctx.font = `900 54px ${fontStack}`;
+    const studentLines = wrapCanvasLines_(mctx, info.studentName, 960);
+
+    mctx.font = `700 28px ${fontStack}`;
+    const examLines = wrapCanvasLines_(mctx, info.examName, 940);
+
+    mctx.font = `900 35px ${fontStack}`;
+    const gradeLines = wrapCanvasLines_(mctx, `التقدير: ${info.grade}`, 940);
+
+    const units = Array.isArray(info.unitBreakdown) ? info.unitBreakdown : [];
+    const unitRows = Math.ceil(units.length / 2);
+    const unitGridH = unitRows > 0 ? (unitRows * 86 + (unitRows - 1) * 14 + 34) : 0;
+
+    const H = Math.max(
+      1280,
+      110 + // top margin
+      146 + // logo
+      kickerLines.length * 44 +
+      (subLines.length ? subLines.length * 36 + 14 : 10) +
+      22 +
+      studentLines.length * 72 +
+      16 +
+      examLines.length * 42 +
+      36 +
+      132 + // score pill
+      30 +
+      gradeLines.length * 50 +
+      28 +
+      unitGridH +
+      92 + // wish box
+      118  // footer + bottom margin
+    );
+
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+
+    // 1. Dark-gold luxury gradient background
+    const bgGrad = ctx.createLinearGradient(0, 0, W * 0.35, H);
+    bgGrad.addColorStop(0, "#161d2c");
+    bgGrad.addColorStop(0.55, "#0e131e");
+    bgGrad.addColorStop(1, "#090c12");
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle radial gold glow at top center
+    const topGlow = ctx.createRadialGradient(W / 2, 140, 10, W / 2, 140, 520);
+    topGlow.addColorStop(0, "rgba(212, 175, 55, 0.20)");
+    topGlow.addColorStop(1, "rgba(212, 175, 55, 0)");
+    ctx.fillStyle = topGlow;
+    ctx.fillRect(0, 0, W, 700);
+
+    // Subtle center watermark logo
+    if (logoImg) {
+      try {
+        ctx.save();
+        ctx.globalAlpha = 0.05;
+        const wmSize = 420;
+        ctx.drawImage(logoImg, (W - wmSize) / 2, (H - wmSize) / 2, wmSize, wmSize);
+        ctx.restore();
+      } catch (e) {}
+    }
+
+    // 2. Double gold frame & corner brackets
+    roundRectPath_(ctx, 28, 28, W - 56, H - 56, 36);
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = "#d4af37";
+    ctx.stroke();
+
+    roundRectPath_(ctx, 44, 44, W - 88, H - 88, 26);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(212, 175, 55, 0.28)";
+    ctx.stroke();
+
+    const drawCorner = (cx, cy, sx, sy) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + sy * 44);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + sx * 44, cy);
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#f3d77c";
+      ctx.stroke();
+    };
+    drawCorner(60, 60, 1, 1);
+    drawCorner(W - 60, 60, -1, 1);
+    drawCorner(60, H - 60, 1, -1);
+    drawCorner(W - 60, H - 60, -1, -1);
+
+    let y = 94;
+
+    // 3. Top Logo
+    if (logoImg) {
+      try {
+        ctx.save();
+        ctx.shadowColor = "rgba(212, 175, 55, 0.38)";
+        ctx.shadowBlur = 24;
+        ctx.drawImage(logoImg, (W - 124) / 2, y, 124, 124);
+        ctx.restore();
+      } catch (e) {}
+    }
+    y += 146;
+
+    // 4. Course Kicker & Subtitle
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "rtl";
+    ctx.font = `800 30px ${fontStack}`;
+    ctx.fillStyle = "#f3d77c";
+    kickerLines.forEach(line => {
+      ctx.fillText(line, W / 2, y + 18);
+      y += 44;
+    });
+
+    if (subLines.length) {
+      ctx.font = `700 23px ${fontStack}`;
+      ctx.fillStyle = "#9aa7bd";
+      subLines.forEach(line => {
+        ctx.fillText(line, W / 2, y + 16);
+        y += 36;
+      });
+      y += 14;
+    } else {
+      y += 10;
+    }
+
+    // Gold accent divider under header
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 110, y + 6);
+    ctx.lineTo(W / 2 + 110, y + 6);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
+    ctx.stroke();
+    y += 26;
+
+    // 5. Student Name
+    ctx.direction = "rtl";
+    ctx.font = `900 54px ${fontStack}`;
+    ctx.fillStyle = "#f1f5f9";
+    studentLines.forEach(line => {
+      ctx.fillText(line, W / 2, y + 34);
+      y += 72;
+    });
+
+    // 6. Exam Name
+    y += 8;
+    ctx.font = `700 28px ${fontStack}`;
+    ctx.fillStyle = "#9aa7bd";
+    examLines.forEach(line => {
+      ctx.fillText(line, W / 2, y + 18);
+      y += 42;
+    });
+
+    // 7. Score & Percentage Highlight Pill
+    y += 28;
+    ctx.direction = "ltr";
+    const scoreStr = `${info.score} / ${info.total}`;
+    const pctStr = `(${info.pct}%)`;
+    ctx.font = `900 72px ${fontStack}`;
+    const scoreW = ctx.measureText(scoreStr).width;
+    ctx.font = `800 38px ${fontStack}`;
+    const pctW = ctx.measureText(pctStr).width;
+    const scoreGap = 24;
+    const boxW = Math.min(W - 180, Math.max(410, Math.ceil(scoreW + pctW + scoreGap + 120)));
+    const boxH = 128;
+    const boxX = (W - boxW) / 2;
+
+    roundRectPath_(ctx, boxX, y, boxW, boxH, 30);
+    ctx.fillStyle = "rgba(212, 175, 55, 0.14)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#d4af37";
+    ctx.stroke();
+
+    const pairW = pctW + scoreGap + scoreW;
+    const pairLeft = (W - pairW) / 2;
+    const midY = y + boxH / 2;
+
+    ctx.font = `800 38px ${fontStack}`;
+    ctx.fillStyle = "#f1f5f9";
+    ctx.fillText(pctStr, pairLeft + pctW / 2, midY + 4);
+
+    ctx.font = `900 72px ${fontStack}`;
+    ctx.fillStyle = "#f3d77c";
+    ctx.fillText(scoreStr, pairLeft + pctW + scoreGap + scoreW / 2, midY);
+
+    y += boxH + 30;
+
+    // 8. Grade
+    ctx.direction = "rtl";
+    ctx.font = `900 35px ${fontStack}`;
+    ctx.fillStyle = info.gradeHex || "#10b981";
+    gradeLines.forEach(line => {
+      ctx.fillText(line, W / 2, y + 22);
+      y += 50;
+    });
+
+    // 9. Unit Breakdown Grid (2 columns RTL if present)
+    if (units.length > 0) {
+      y += 18;
+      const gridW = 960;
+      const colGap = 18;
+      const rowGap = 14;
+      const cellW = (gridW - colGap) / 2;
+      const cellH = 86;
+      const gridLeft = (W - gridW) / 2;
+
+      units.forEach((u, idx) => {
+        const row = Math.floor(idx / 2);
+        const isRightCol = (idx % 2) === 0;
+        const isSingleLastRow = (idx === units.length - 1) && (units.length % 2 === 1);
+        const cx = isSingleLastRow
+          ? (W - cellW) / 2
+          : (isRightCol ? (gridLeft + cellW + colGap) : gridLeft);
+        const cy = y + row * (cellH + rowGap);
+
+        roundRectPath_(ctx, cx, cy, cellW, cellH, 18);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = "rgba(212, 175, 55, 0.26)";
+        ctx.stroke();
+
+        ctx.direction = "rtl";
+        ctx.textAlign = "right";
+        ctx.font = `700 22px ${fontStack}`;
+        ctx.fillStyle = "#cbd5e1";
+        const uLabel = fitSingleLine_(ctx, u.name, cellW - 150);
+        ctx.fillText(uLabel, cx + cellW - 22, cy + cellH / 2);
+
+        ctx.direction = "ltr";
+        ctx.textAlign = "left";
+        ctx.font = `900 28px ${fontStack}`;
+        ctx.fillStyle = "#f3d77c";
+        ctx.fillText(`${u.ok} / ${u.denom}`, cx + 22, cy + cellH / 2);
+      });
+
+      y += unitRows * cellH + (unitRows - 1) * rowGap + 28;
+    } else {
+      y += 22;
+    }
+
+    // 10. Wish Pill
+    ctx.textAlign = "center";
+    ctx.direction = "rtl";
+    const wishText = "نتمنى لكم النجاح والتوفيق";
+    ctx.font = `900 28px ${fontStack}`;
+    const wishW = Math.ceil(ctx.measureText(wishText).width + 76);
+    const wishH = 62;
+    roundRectPath_(ctx, (W - wishW) / 2, y, wishW, wishH, 18);
+    ctx.fillStyle = "rgba(212, 175, 55, 0.13)";
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(212, 175, 55, 0.35)";
+    ctx.stroke();
+    ctx.fillStyle = "#f3d77c";
+    ctx.fillText(wishText, W / 2, y + wishH / 2);
+
+    // 11. Footer divider + signature ("made by polar" • Course • Date)
+    const footerY = H - 86;
+    ctx.beginPath();
+    ctx.moveTo(100, footerY - 26);
+    ctx.lineTo(W - 100, footerY - 26);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+    ctx.stroke();
+
+    const sigFontReg = "600 24px 'Segoe UI', Tahoma, Arial, sans-serif";
+    const sigFontBold = "800 25px 'Segoe UI', Tahoma, Arial, sans-serif";
+    const metaFont = `700 24px ${fontStack}`;
+
+    ctx.font = sigFontReg;
+    const madeByW = ctx.measureText("made by ").width;
+    ctx.font = sigFontBold;
+    const polarW = ctx.measureText("polar").width;
+    const sigW = madeByW + polarW;
+
+    ctx.font = metaFont;
+    const sepStr = "   •   ";
+    const sepW = ctx.measureText(sepStr).width;
+    const dateTxt = info.dateStr;
+    const dateW = ctx.measureText(dateTxt).width;
+    const courseFootTxt = info.courseName;
+    const courseFootW = ctx.measureText(courseFootTxt).width;
+
+    const totalFootW = sigW + sepW + courseFootW + sepW + dateW;
+    let fx = (W - totalFootW) / 2;
+
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.direction = "ltr";
+    ctx.fillStyle = "#f3d77c";
+    ctx.font = sigFontReg;
+    ctx.fillText("made by ", fx, footerY);
+    fx += madeByW;
+    ctx.font = sigFontBold;
+    ctx.fillText("polar", fx, footerY);
+    fx += polarW;
+
+    ctx.font = metaFont;
+    ctx.fillStyle = "#9aa7bd";
+    ctx.fillText(sepStr, fx, footerY);
+    fx += sepW;
+
+    ctx.direction = "rtl";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(courseFootTxt, fx + courseFootW, footerY);
+    fx += courseFootW;
+
+    ctx.direction = "ltr";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#9aa7bd";
+    ctx.fillText(sepStr, fx, footerY);
+    fx += sepW;
+
+    ctx.direction = "rtl";
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#9aa7bd";
+    ctx.fillText(dateTxt, fx + dateW, footerY);
+
+    const blob = await canvasToPngBlob_(canvas);
+    const safeStudent = String(info.studentName || "طالب")
+      .replace(/[\\/:*?"<>|]+/g, "")
+      .trim()
+      .replace(/\s+/g, "_")
+      .slice(0, 32) || "طالب";
+    const safeCourse = String(info.courseName || "السلوك_الإداري")
+      .replace(/[\\/:*?"<>|]+/g, "")
+      .trim()
+      .replace(/\s+/g, "_");
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `شهادة_${safeCourse}_${safeStudent}.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    showToast_("تم تحميل الشهادة كصورة PNG بنجاح", "ok");
+  } catch (err) {
+    console.error("Certificate PNG export failed:", err);
+    showToast_("تعذر إنشاء صورة الشهادة حالياً", "bad");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = prevLabel || "تحميل الشهادة كصورة PNG";
+    }
+  }
+}
+
+function legacyCopyText_(text) {
+  const prevFocus = document.activeElement;
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;inset-block-start:0;opacity:0;pointer-events:none;";
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    return document.execCommand("copy");
+  } catch (e) {
+    return false;
+  } finally {
+    ta.remove();
+    if (prevFocus && typeof prevFocus.focus === "function") {
+      try { prevFocus.focus({ preventScroll: true }); } catch (e) {}
+    }
+  }
+}
+
+async function copyTextWithFallback_(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (e) {}
+  }
+  return legacyCopyText_(text);
+}
+
+async function shareCertificateResult() {
+  const info = getCertSnapshot_();
+  const summaryLines = [
+    `شهادة نتيجة امتحان ${info.courseName}`,
+    `الطالب: ${info.studentName}`,
+    `الاختبار: ${info.examName}`,
+    `الدرجة: ${info.score} / ${info.total} (${info.pct}%)`,
+    `التقدير: ${info.grade}`,
+    `التاريخ: ${info.dateStr}`,
+    "made by polar"
+  ];
+  const isHttp = /^https?:$/i.test(window.location.protocol);
+  const shareUrl = isHttp ? window.location.href.split("#")[0] : "";
+  const shareText = summaryLines.join("\n");
+
+  if (typeof navigator.share === "function") {
+    const sharePayload = {
+      title: `شهادة نتيجة امتحان ${info.courseName}`,
+      text: shareText
+    };
+    if (shareUrl) sharePayload.url = shareUrl;
+    try {
+      await navigator.share(sharePayload);
+      showToast_("تمت مشاركة النتيجة بنجاح", "ok");
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  const fullCopyText = shareUrl ? `${shareText}\n${shareUrl}` : shareText;
+  const copied = await copyTextWithFallback_(fullCopyText);
+  if (copied) {
+    showToast_("تم نسخ النتيجة إلى الحافظة بنجاح", "ok");
+  } else {
+    showToast_("تعذر نسخ النتيجة تلقائياً", "bad");
+  }
 }
 
 function getAccuracyLevel_(pct) {
@@ -1932,11 +2626,21 @@ function trainWeakestUnit() {
     openInfoModal("لا توجد أسئلة متاحة", "لا توجد أسئلة مسجلة لهذه الوحدة حالياً.");
     return;
   }
+  const unitObj = UNIT_BY_ID[lastWeakestUnitId];
+  const unitLabel = unitObj ? unitObj.name : "أضعف فصل";
+
   stopCustomTimer_();
-  homeUnit = lastWeakestUnitId;
-  homeType = "all";
-  buildHomeFilters();
-  launchTrainingNow_(unitList);
+  session.mode = "custom";
+  session.customBaseTitle = `تدريب أضعف فصل — ${unitLabel}`;
+  session.title = `تدريب: ${unitLabel}`;
+  session.list = shuffleArray_(unitList);
+  session.idx = 0;
+  session.customAns = {};
+  session.customDurationSec = 0;
+  session.customEndsAt = null;
+
+  showView("quiz");
+  renderQuiz();
 }
 
 function toggleReviewList() {
@@ -3032,6 +3736,148 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function hasNonEmptySelection_() {
+  if (typeof window.getSelection !== "function") return false;
+  const sel = window.getSelection();
+  return !!(sel && !sel.isCollapsed && String(sel).trim().length > 0);
+}
+
+function isInsideHorizontallyScrollable_(target, stopEl) {
+  let el = target && target.nodeType === 1 ? target : (target ? target.parentElement : null);
+  while (el && el !== stopEl && el !== document.body) {
+    const tag = el.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "TABLE") return true;
+    if (el.classList && el.classList.contains("q-table-wrap")) return true;
+    if (el.scrollWidth > el.clientWidth + 2) {
+      const ox = window.getComputedStyle(el).overflowX;
+      if (ox === "auto" || ox === "scroll") return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
+function animateSwipeCard_(cardEl, delta) {
+  if (!cardEl) return;
+  cardEl.classList.remove("swipe-next", "swipe-prev");
+  void cardEl.offsetWidth;
+  cardEl.classList.add(delta > 0 ? "swipe-next" : "swipe-prev");
+}
+
+function attachCardSwipe_(cardEl, canSwipeFn, stepFn) {
+  if (!cardEl) return;
+  let tracking = false;
+  let aborted = false;
+  let axis = null;
+  let startX = 0;
+  let startY = 0;
+  let lastX = 0;
+  let lastY = 0;
+  let startTime = 0;
+  let hadSelectionAtStart = false;
+
+  cardEl.addEventListener("touchstart", e => {
+    if (e.touches.length !== 1 || !canSwipeFn()) {
+      tracking = false;
+      return;
+    }
+    if (document.getElementById("confirmModal")?.classList.contains("open")) {
+      tracking = false;
+      return;
+    }
+    if (isInsideHorizontallyScrollable_(e.target, cardEl)) {
+      tracking = false;
+      return;
+    }
+    const t = e.touches[0];
+    tracking = true;
+    aborted = false;
+    axis = null;
+    startX = lastX = t.clientX;
+    startY = lastY = t.clientY;
+    startTime = Date.now();
+    hadSelectionAtStart = hasNonEmptySelection_();
+  }, { passive: true });
+
+  cardEl.addEventListener("touchmove", e => {
+    if (!tracking || aborted) return;
+    if (e.touches.length !== 1) {
+      aborted = true;
+      return;
+    }
+    const t = e.touches[0];
+    lastX = t.clientX;
+    lastY = t.clientY;
+    const dx = lastX - startX;
+    const dy = lastY - startY;
+    const adx = Math.abs(dx);
+    const ady = Math.abs(dy);
+
+    if (!axis && (adx > 10 || ady > 10)) {
+      if (ady >= adx * 0.85) {
+        axis = "y";
+        aborted = true;
+        return;
+      }
+      if (adx > ady * 1.35) {
+        axis = "x";
+      }
+    }
+    if (ady > 48) {
+      aborted = true;
+    }
+  }, { passive: true });
+
+  cardEl.addEventListener("touchend", () => {
+    if (!tracking || aborted || axis !== "x") {
+      tracking = false;
+      return;
+    }
+    tracking = false;
+    const elapsed = Date.now() - startTime;
+    if (elapsed > 650) return;
+    if (!hadSelectionAtStart && hasNonEmptySelection_()) return;
+    if (document.getElementById("confirmModal")?.classList.contains("open")) return;
+
+    const dx = lastX - startX;
+    const dy = lastY - startY;
+    if (Math.abs(dx) < 54 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
+
+    // In RTL, next item sits to the left so dragging right (dx > 0) pulls next question in
+    const isRtl = document.documentElement.dir !== "ltr";
+    const delta = isRtl ? (dx > 0 ? 1 : -1) : (dx < 0 ? 1 : -1);
+    stepFn(delta, cardEl);
+  }, { passive: true });
+
+  cardEl.addEventListener("touchcancel", () => {
+    tracking = false;
+    aborted = true;
+  }, { passive: true });
+}
+
+function bindTouchSwipeNavigation_() {
+  attachCardSwipe_(
+    document.getElementById("qzCard"),
+    () => document.getElementById("view-quiz")?.classList.contains("active"),
+    (delta, cardEl) => {
+      const prevIdx = session.idx;
+      stepQ(delta);
+      if (session.idx !== prevIdx) animateSwipeCard_(cardEl, delta);
+    }
+  );
+
+  attachCardSwipe_(
+    document.getElementById("emCard"),
+    () => document.getElementById("view-essay")?.classList.contains("active") &&
+          document.getElementById("essay-mcq-pane")?.style.display !== "none",
+    (delta, cardEl) => {
+      const prevIdx = essayIdx;
+      stepEssayMcq(delta);
+      if (essayIdx !== prevIdx) animateSwipeCard_(cardEl, delta);
+    }
+  );
+}
+
 function bindStaticListeners_() {
   document.getElementById("modalOkBtn").addEventListener("click", () => {
     const cb = modalCallback;
@@ -3069,17 +3915,34 @@ function bindStaticListeners_() {
       else if (e.key === "ArrowRight") stepEssayMcq(-1);
     }
   });
+
+  bindTouchSwipeNavigation_();
+}
+
+function registerServiceWorker_() {
+  if (typeof window !== "undefined" && isPlainObj_(window.__INLINE_EXAM_DATA__)) return;
+  if (!("serviceWorker" in navigator)) return;
+  if (window.location.protocol !== "https:" && window.location.protocol !== "http:") return;
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
 }
 
 /* ==================== BOOTSTRAP ==================== */
 async function initApp_() {
   bindStaticListeners_();
   initLogos();
+  registerServiceWorker_();
 
   try {
-    const res = await fetch(DATA_URL, { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
+    let data;
+    if (typeof window !== "undefined" && isPlainObj_(window.__INLINE_EXAM_DATA__)) {
+      data = window.__INLINE_EXAM_DATA__;
+    } else {
+      const res = await fetch(DATA_URL, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      data = await res.json();
+    }
 
     APP_CONFIG = Object.assign({}, APP_CONFIG, isPlainObj_(data.config) ? data.config : {});
     UNITS = Array.isArray(data.units) ? data.units : [];

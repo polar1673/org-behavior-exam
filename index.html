@@ -11,7 +11,10 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="امتحان السلوك الإداري الشامل — made by polar">
   <meta name="twitter:image" content="assets/logo.png">
+  <meta name="theme-color" content="#0b0e14">
   <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="apple-touch-icon" href="assets/logo.png">
+  <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
@@ -114,10 +117,10 @@
             <span class="mode-badge">تخصيص كامل</span>
             <span class="mode-badge">مؤقت اختياري</span>
           </div>
-          <div class="mode-title">باني اختبار مخصص</div>
+          <div class="mode-title">صمّم امتحانك</div>
           <div class="mode-desc">اختر الوحدات الدراسية، عدد الأسئلة، نوعها، خلط الترتيب، ومؤقت العد التنازلي كما يناسبك دون التأثير على التدريب الشامل أو المحاكاة.</div>
         </div>
-        <div class="mode-cta">صمّم اختبارك الآن ←</div>
+        <div class="mode-cta">صمّم امتحانك الآن ←</div>
       </div>
     </div>
 
@@ -157,7 +160,7 @@
   <section id="view-custom" class="view">
     <div class="lb-header-card">
       <div>
-        <div class="lb-title">باني اختبار مخصص</div>
+        <div class="lb-title">صمّم امتحانك</div>
         <div class="lb-sub">صمّم جلسة تدريب على مقاسك مع الحفاظ الكامل على تقدمك في التدريب الشامل والمحاكاة</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -413,6 +416,11 @@
       </div>
     </div>
 
+    <div class="cert-actions-row">
+      <button type="button" class="btn btn-primary" id="downloadCertBtn" onclick="downloadCertificatePng()">تحميل الشهادة كصورة PNG</button>
+      <button type="button" class="btn" id="shareResultBtn" onclick="shareCertificateResult()">مشاركة النتيجة</button>
+    </div>
+
     <div class="panel analytics-card" id="weakPointCard" style="display:none;">
       <div class="analytics-head">
         <div>
@@ -536,6 +544,10 @@
     </div>
   </div>
 </div>
+
+<!-- Accessible Toast Notifications -->
+<div class="toast-region" id="toastRegion" role="region" aria-label="الإشعارات"></div>
+<div class="sr-only" id="toastLive" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script src="app.js" defer></script>
 </body>
