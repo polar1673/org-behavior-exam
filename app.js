@@ -565,17 +565,32 @@ function toggleTheme() {
   saveState();
 }
 
+function prefersReducedMotion_() {
+  return typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 /* ==================== VIEWS & HOME ==================== */
-function showView(name) {
+function showView(name, dir) {
   if (name !== "quiz") {
     stopCustomTimer_();
   }
-  document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+  const direction = dir || (name === "home" ? "bwd" : "fwd");
+  document.querySelectorAll(".view").forEach(v => {
+    v.classList.remove("active", "view-enter-fwd", "view-enter-bwd");
+  });
   const target = document.getElementById("view-" + name);
-  if (target) target.classList.add("active");
+  if (target) {
+    void target.offsetWidth;
+    target.classList.add("active");
+    if (!prefersReducedMotion_()) {
+      target.classList.add(direction === "bwd" ? "view-enter-bwd" : "view-enter-fwd");
+    }
+  }
   document.getElementById("homeNavBtn").style.display = name === "home" ? "none" : "inline-flex";
   ensureMockWatchdog_();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion_() ? "auto" : "smooth" });
 }
 
 function goHome() {
@@ -1186,6 +1201,34 @@ function getCurrentAnswerMap() {
   return state.trainAns;
 }
 
+let lastQuizFX_ = null;
+let lastQuizQid_ = null;
+let lastEssayFX_ = null;
+let lastEssayId_ = null;
+
+function spawnGoldBurst_(anchorEl) {
+  if (!anchorEl || prefersReducedMotion_()) return;
+  const rect = anchorEl.getBoundingClientRect();
+  if (!rect || rect.width === 0) return;
+  const cx = rect.left + rect.width * 0.5;
+  const cy = rect.top + rect.height * 0.5;
+  const count = 12;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement("span");
+    p.className = "gold-particle";
+    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+    const dist = 36 + Math.random() * 44;
+    p.style.left = `${cx}px`;
+    p.style.top = `${cy}px`;
+    p.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+    p.style.setProperty("--dy", `${Math.sin(angle) * dist - 14}px`);
+    frag.appendChild(p);
+    setTimeout(() => p.remove(), 680);
+  }
+  document.body.appendChild(frag);
+}
+
 function renderQuiz() {
   const q = session.list[session.idx];
   if (!q) return;
@@ -1193,6 +1236,8 @@ function renderQuiz() {
   const chosen = ansMap[q.id];
   const isMock = session.mode === "mock";
   const isTimedCustom = session.mode === "custom" && session.customDurationSec > 0;
+  const isNewQ = lastQuizQid_ !== q.id;
+  lastQuizQid_ = q.id;
 
   document.getElementById("qzModeLabel").textContent = session.title;
   document.getElementById("qzCounter").textContent = `سؤال ${session.idx + 1} / ${session.list.length}`;
@@ -1253,7 +1298,11 @@ function renderQuiz() {
   document.getElementById("qzTableHost").innerHTML = q.table || "";
   document.getElementById("qzText").innerHTML = `${session.idx + 1}. ${escapeHtml(q.q)}`;
 
+  const fx = (lastQuizFX_ && lastQuizFX_.qid === q.id) ? lastQuizFX_ : null;
+  lastQuizFX_ = null;
+
   const optHost = document.getElementById("qzOptions");
+  optHost.classList.toggle("stagger-in", isNewQ && !prefersReducedMotion_());
   let optHtml = "";
   q.opts.forEach((opt, i) => {
     let cls = "opt-btn";
@@ -1262,13 +1311,23 @@ function renderQuiz() {
       if (chosen === i) cls += " selected";
     } else if (chosen !== undefined) {
       disabled = "disabled";
-      if (i === q.ans) cls += " correct";
-      else if (i === chosen) cls += " wrong";
+      if (i === q.ans) {
+        cls += " correct";
+        if (fx && fx.isOk && fx.optIdx === i) cls += " fx-correct";
+      } else if (i === chosen) {
+        cls += " wrong";
+        if (fx && !fx.isOk && fx.optIdx === i) cls += " fx-wrong";
+      }
     }
     const badge = q.tf ? (i === 0 ? "ص" : "خ") : LETTERS[i];
-    optHtml += `<button class="${cls}" ${disabled} onclick="selectOption(${i})"><span class="opt-letter">${badge}</span><span>${escapeHtml(opt)}</span></button>`;
+    optHtml += `<button class="${cls}" style="--i:${i}" ${disabled} onclick="selectOption(${i})"><span class="opt-letter">${badge}</span><span>${escapeHtml(opt)}</span></button>`;
   });
   optHost.innerHTML = optHtml;
+
+  if (fx && fx.isOk) {
+    const targetBtn = optHost.querySelectorAll(".opt-btn")[fx.optIdx];
+    if (targetBtn) requestAnimationFrame(() => spawnGoldBurst_(targetBtn));
+  }
 
   const expHost = document.getElementById("qzExpHost");
   if (!isMock && chosen !== undefined) {
@@ -1321,7 +1380,10 @@ function selectOption(optIdx) {
   if (ansMap[q.id] !== undefined) return;
   ansMap[q.id] = optIdx;
 
-  if (optIdx === q.ans) {
+  const isOk = optIdx === q.ans;
+  lastQuizFX_ = { qid: q.id, optIdx, isOk };
+
+  if (isOk) {
     if (session.mode === "mistakes") delete state.mistakes[q.id];
   } else {
     state.mistakes[q.id] = true;
@@ -1342,6 +1404,9 @@ function stepQ(delta) {
     saveState();
   }
   renderQuiz();
+  if (!prefersReducedMotion_()) {
+    animateSwipeCard_(document.getElementById("qzCard"), delta);
+  }
 }
 
 function toggleFlag() {
@@ -1593,6 +1658,8 @@ function renderEssayMcq() {
   const e = ESSAYS[essayIdx];
   if (!e) return;
   const ch = state.essayAns[e.id];
+  const isNewE = lastEssayId_ !== e.id;
+  lastEssayId_ = e.id;
 
   let ok = 0, bad = 0;
   ESSAYS.forEach(item => {
@@ -1610,20 +1677,39 @@ function renderEssayMcq() {
   document.getElementById("emUnitTag").textContent = unitObj ? `مقالي — ${unitObj.name}` : "سؤال مقالي";
   document.getElementById("emText").innerHTML = escapeHtml(e.mcq_q);
 
+  const fx = (lastEssayFX_ && lastEssayFX_.eid === e.id) ? lastEssayFX_ : null;
+  lastEssayFX_ = null;
+
   const order = getEssayDisplayOrder_(e);
+  const emHost = document.getElementById("emOptions");
+  emHost.classList.toggle("stagger-in", isNewE && !prefersReducedMotion_());
   let html = "";
+  let burstDispIdx = -1;
   order.forEach((origIdx, dispIdx) => {
     const opt = e.mcq_opts[origIdx];
     let cls = "opt-btn";
     let dis = "";
     if (ch !== undefined) {
       dis = "disabled";
-      if (origIdx === e.mcq_ans) cls += " correct";
-      else if (origIdx === ch) cls += " wrong";
+      if (origIdx === e.mcq_ans) {
+        cls += " correct";
+        if (fx && fx.isOk && fx.optIdx === origIdx) {
+          cls += " fx-correct";
+          burstDispIdx = dispIdx;
+        }
+      } else if (origIdx === ch) {
+        cls += " wrong";
+        if (fx && !fx.isOk && fx.optIdx === origIdx) cls += " fx-wrong";
+      }
     }
-    html += `<button class="${cls}" ${dis} onclick="selectEssayMcq(${origIdx})"><span class="opt-letter">${LETTERS[dispIdx]}</span><span>${escapeHtml(opt)}</span></button>`;
+    html += `<button class="${cls}" style="--i:${dispIdx}" ${dis} onclick="selectEssayMcq(${origIdx})"><span class="opt-letter">${LETTERS[dispIdx]}</span><span>${escapeHtml(opt)}</span></button>`;
   });
-  document.getElementById("emOptions").innerHTML = html;
+  emHost.innerHTML = html;
+
+  if (burstDispIdx >= 0) {
+    const targetBtn = emHost.querySelectorAll(".opt-btn")[burstDispIdx];
+    if (targetBtn) requestAnimationFrame(() => spawnGoldBurst_(targetBtn));
+  }
 
   const expHost = document.getElementById("emExpHost");
   if (ch !== undefined) {
@@ -1652,6 +1738,7 @@ function selectEssayMcq(optIdx) {
   const e = ESSAYS[essayIdx];
   if (!e || state.essayAns[e.id] !== undefined) return;
   state.essayAns[e.id] = optIdx;
+  lastEssayFX_ = { eid: e.id, optIdx, isOk: optIdx === e.mcq_ans };
   saveState();
   renderEssayMcq();
 }
@@ -1661,6 +1748,9 @@ function stepEssayMcq(delta) {
   if (n < 0 || n >= ESSAYS.length) return;
   essayIdx = n;
   renderEssayMcq();
+  if (!prefersReducedMotion_()) {
+    animateSwipeCard_(document.getElementById("emCard"), delta);
+  }
 }
 
 function showEssayCert() {
@@ -1776,32 +1866,183 @@ function toggleAllEssays(open) {
 
 /* ==================== RESULT CERTIFICATE & REVIEW ==================== */
 let lastCertData = null;
+let certCountRaf_ = null;
+let confettiRaf_ = null;
+let confettiStopTimer_ = null;
+
+function stopGoldConfetti_() {
+  if (confettiRaf_) {
+    cancelAnimationFrame(confettiRaf_);
+    confettiRaf_ = null;
+  }
+  if (confettiStopTimer_) {
+    clearTimeout(confettiStopTimer_);
+    confettiStopTimer_ = null;
+  }
+  const canvas = document.getElementById("confettiCanvas");
+  if (canvas) {
+    const ctx = canvas.getContext("2d");
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function launchGoldConfetti_() {
+  if (prefersReducedMotion_()) return;
+  const canvas = document.getElementById("confettiCanvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  stopGoldConfetti_();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  canvas.width = Math.floor(w * dpr);
+  canvas.height = Math.floor(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const colors = ["#F5DC86", "#D4AF37", "#A87E1E", "#F7F3E8", "#E5C65C", "#FFF6D6"];
+  const pieces = [];
+  const count = 88;
+  for (let i = 0; i < count; i++) {
+    pieces.push({
+      x: Math.random() * w,
+      y: -20 - Math.random() * (h * 0.45),
+      size: 5 + Math.random() * 6,
+      vx: (Math.random() - 0.5) * 3.2,
+      vy: 2.2 + Math.random() * 3.6,
+      rot: Math.random() * Math.PI * 2,
+      vrot: (Math.random() - 0.5) * 0.16,
+      color: colors[i % colors.length],
+      shape: i % 3 === 0 ? "circle" : "rect",
+      tilt: Math.random() * Math.PI * 2
+    });
+  }
+
+  const startTime = performance.now();
+  const durationMs = 3100;
+
+  const tick = now => {
+    const elapsed = now - startTime;
+    ctx.clearRect(0, 0, w, h);
+
+    const fadeStart = durationMs - 850;
+    const globalAlpha = elapsed > fadeStart ? Math.max(0, 1 - (elapsed - fadeStart) / 850) : 1;
+
+    let alive = 0;
+    for (let i = 0; i < pieces.length; i++) {
+      const p = pieces[i];
+      p.x += p.vx + Math.sin(elapsed * 0.004 + p.tilt) * 0.6;
+      p.y += p.vy;
+      p.vy += 0.04;
+      p.rot += p.vrot;
+      if (p.y > h + 30) continue;
+      alive++;
+
+      ctx.save();
+      ctx.globalAlpha = globalAlpha;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      if (p.shape === "circle") {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(-p.size * 0.5, -p.size * 0.28, p.size, p.size * 0.56);
+      }
+      ctx.restore();
+    }
+
+    if (elapsed < durationMs && alive > 0) {
+      confettiRaf_ = requestAnimationFrame(tick);
+    } else {
+      stopGoldConfetti_();
+    }
+  };
+
+  confettiRaf_ = requestAnimationFrame(tick);
+  confettiStopTimer_ = setTimeout(stopGoldConfetti_, durationMs + 150);
+}
+
+function animateCertRingAndScore_(score, total, pct) {
+  const scoreEl = document.getElementById("certScore");
+  const pctEl = document.getElementById("certPct");
+  const ringEl = document.getElementById("certRingProgress");
+  const circumference = 2 * Math.PI * 78; // matches r="78" in index.html
+  const clampedPct = Math.max(0, Math.min(100, pct));
+  const targetOffset = circumference * (1 - clampedPct / 100);
+
+  if (certCountRaf_) {
+    cancelAnimationFrame(certCountRaf_);
+    certCountRaf_ = null;
+  }
+
+  if (prefersReducedMotion_()) {
+    if (scoreEl) scoreEl.textContent = `${score} / ${total}`;
+    if (pctEl) pctEl.textContent = `(${clampedPct}%)`;
+    if (ringEl) ringEl.style.strokeDashoffset = `${targetOffset}`;
+    return;
+  }
+
+  if (ringEl) {
+    ringEl.style.strokeDasharray = `${circumference}`;
+    ringEl.style.strokeDashoffset = `${circumference}`;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        ringEl.style.strokeDashoffset = `${targetOffset}`;
+      });
+    });
+  }
+
+  if (scoreEl) scoreEl.textContent = `0 / ${total}`;
+  if (pctEl) pctEl.textContent = `(0%)`;
+
+  const duration = 900;
+  const start = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const curScore = Math.round(score * eased);
+    const curPct = Math.round(clampedPct * eased);
+    if (scoreEl) scoreEl.textContent = `${curScore} / ${total}`;
+    if (pctEl) pctEl.textContent = `(${curPct}%)`;
+    if (t < 1) {
+      certCountRaf_ = requestAnimationFrame(step);
+    } else {
+      certCountRaf_ = null;
+      if (scoreEl) scoreEl.textContent = `${score} / ${total}`;
+      if (pctEl) pctEl.textContent = `(${clampedPct}%)`;
+    }
+  };
+  certCountRaf_ = requestAnimationFrame(step);
+}
 
 function showCertificate(opts) {
   const pct = opts.total ? Math.round((opts.score / opts.total) * 100) : 0;
   let grade = "يحتاج إلى مراجعة";
   let gradeColor = "var(--bad)";
-  let gradeHex = "#ef4444";
+  let gradeHex = "#EF4444";
   if (opts.isPartial) {
     grade = `نتيجة جزئية — تم حل ${opts.solvedCount} من ${opts.sessionTotal}`;
     gradeColor = "var(--gold-light)";
-    gradeHex = "#f3d77c";
+    gradeHex = "#F5DC86";
   } else if (pct >= 90) {
     grade = "امتياز مع مرتبة الشرف";
     gradeColor = "var(--ok)";
-    gradeHex = "#10b981";
+    gradeHex = "#10B981";
   } else if (pct >= 80) {
     grade = "جيد جداً";
     gradeColor = "var(--ok)";
-    gradeHex = "#10b981";
+    gradeHex = "#10B981";
   } else if (pct >= 70) {
     grade = "جيد";
     gradeColor = "var(--gold-light)";
-    gradeHex = "#f3d77c";
+    gradeHex = "#F5DC86";
   } else if (pct >= 60) {
     grade = "مقبول";
     gradeColor = "var(--warn)";
-    gradeHex = "#f59e0b";
+    gradeHex = "#EAB308";
   }
 
   const name = (state.studentName || "").trim() || "طالب كلية التجارة — جامعة بنها";
@@ -1879,6 +2120,12 @@ function showCertificate(opts) {
     submitScoreToCloud(opts.syncPayload);
   }
   showView("result");
+  animateCertRingAndScore_(toNum_(opts.score, 0), toNum_(opts.total, 0), pct);
+  if (pct >= 70) {
+    launchGoldConfetti_();
+  } else {
+    stopGoldConfetti_();
+  }
 }
 
 function getCertSnapshot_() {
@@ -1900,7 +2147,7 @@ function getCertSnapshot_() {
     total: scoreParts[1] || 0,
     pct: parseInt(pctTxt, 10) || 0,
     grade: (document.getElementById("certGrade")?.textContent || "").trim(),
-    gradeHex: "#f3d77c",
+    gradeHex: "#F5DC86",
     dateStr: (document.getElementById("certDate")?.textContent || "").trim() ||
       new Date().toLocaleDateString("ar-EG", { year: "numeric", month: "short", day: "numeric" }),
     unitBreakdown: []
@@ -2152,17 +2399,18 @@ async function downloadCertificatePng() {
     canvas.height = H;
     const ctx = canvas.getContext("2d");
 
-    // 1. Dark-gold luxury gradient background
+    // 1. Obsidian & Champagne Gold luxury gradient background
     const bgGrad = ctx.createLinearGradient(0, 0, W * 0.35, H);
-    bgGrad.addColorStop(0, "#161d2c");
-    bgGrad.addColorStop(0.55, "#0e131e");
-    bgGrad.addColorStop(1, "#090c12");
+    bgGrad.addColorStop(0, "#1D1B24");
+    bgGrad.addColorStop(0.52, "#121116");
+    bgGrad.addColorStop(1, "#09090B");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
     // Subtle radial gold glow at top center
     const topGlow = ctx.createRadialGradient(W / 2, 140, 10, W / 2, 140, 520);
-    topGlow.addColorStop(0, "rgba(212, 175, 55, 0.20)");
+    topGlow.addColorStop(0, "rgba(245, 220, 134, 0.20)");
+    topGlow.addColorStop(0.5, "rgba(212, 175, 55, 0.08)");
     topGlow.addColorStop(1, "rgba(212, 175, 55, 0)");
     ctx.fillStyle = topGlow;
     ctx.fillRect(0, 0, W, 700);
@@ -2171,7 +2419,7 @@ async function downloadCertificatePng() {
     if (logoImg) {
       try {
         ctx.save();
-        ctx.globalAlpha = 0.05;
+        ctx.globalAlpha = 0.055;
         const wmSize = 420;
         ctx.drawImage(logoImg, (W - wmSize) / 2, (H - wmSize) / 2, wmSize, wmSize);
         ctx.restore();
@@ -2181,7 +2429,7 @@ async function downloadCertificatePng() {
     // 2. Double gold frame & corner brackets
     roundRectPath_(ctx, 28, 28, W - 56, H - 56, 36);
     ctx.lineWidth = 3.5;
-    ctx.strokeStyle = "#d4af37";
+    ctx.strokeStyle = "#D4AF37";
     ctx.stroke();
 
     roundRectPath_(ctx, 44, 44, W - 88, H - 88, 26);
@@ -2196,7 +2444,7 @@ async function downloadCertificatePng() {
       ctx.lineTo(cx + sx * 44, cy);
       ctx.lineWidth = 5;
       ctx.lineCap = "round";
-      ctx.strokeStyle = "#f3d77c";
+      ctx.strokeStyle = "#F5DC86";
       ctx.stroke();
     };
     drawCorner(60, 60, 1, 1);
@@ -2223,7 +2471,7 @@ async function downloadCertificatePng() {
     ctx.textBaseline = "middle";
     ctx.direction = "rtl";
     ctx.font = `800 30px ${fontStack}`;
-    ctx.fillStyle = "#f3d77c";
+    ctx.fillStyle = "#F5DC86";
     kickerLines.forEach(line => {
       ctx.fillText(line, W / 2, y + 18);
       y += 44;
@@ -2231,7 +2479,7 @@ async function downloadCertificatePng() {
 
     if (subLines.length) {
       ctx.font = `700 23px ${fontStack}`;
-      ctx.fillStyle = "#9aa7bd";
+      ctx.fillStyle = "#A69E90";
       subLines.forEach(line => {
         ctx.fillText(line, W / 2, y + 16);
         y += 36;
@@ -2253,7 +2501,7 @@ async function downloadCertificatePng() {
     // 5. Student Name
     ctx.direction = "rtl";
     ctx.font = `900 54px ${fontStack}`;
-    ctx.fillStyle = "#f1f5f9";
+    ctx.fillStyle = "#F7F3E8";
     studentLines.forEach(line => {
       ctx.fillText(line, W / 2, y + 34);
       y += 72;
@@ -2262,7 +2510,7 @@ async function downloadCertificatePng() {
     // 6. Exam Name
     y += 8;
     ctx.font = `700 28px ${fontStack}`;
-    ctx.fillStyle = "#9aa7bd";
+    ctx.fillStyle = "#A69E90";
     examLines.forEach(line => {
       ctx.fillText(line, W / 2, y + 18);
       y += 42;
@@ -2286,7 +2534,7 @@ async function downloadCertificatePng() {
     ctx.fillStyle = "rgba(212, 175, 55, 0.14)";
     ctx.fill();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = "#d4af37";
+    ctx.strokeStyle = "#D4AF37";
     ctx.stroke();
 
     const pairW = pctW + scoreGap + scoreW;
@@ -2294,11 +2542,11 @@ async function downloadCertificatePng() {
     const midY = y + boxH / 2;
 
     ctx.font = `800 38px ${fontStack}`;
-    ctx.fillStyle = "#f1f5f9";
+    ctx.fillStyle = "#F7F3E8";
     ctx.fillText(pctStr, pairLeft + pctW / 2, midY + 4);
 
     ctx.font = `900 72px ${fontStack}`;
-    ctx.fillStyle = "#f3d77c";
+    ctx.fillStyle = "#F5DC86";
     ctx.fillText(scoreStr, pairLeft + pctW + scoreGap + scoreW / 2, midY);
 
     y += boxH + 30;
@@ -2306,7 +2554,7 @@ async function downloadCertificatePng() {
     // 8. Grade
     ctx.direction = "rtl";
     ctx.font = `900 35px ${fontStack}`;
-    ctx.fillStyle = info.gradeHex || "#10b981";
+    ctx.fillStyle = info.gradeHex || "#10B981";
     gradeLines.forEach(line => {
       ctx.fillText(line, W / 2, y + 22);
       y += 50;
@@ -2332,23 +2580,23 @@ async function downloadCertificatePng() {
         const cy = y + row * (cellH + rowGap);
 
         roundRectPath_(ctx, cx, cy, cellW, cellH, 18);
-        ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+        ctx.fillStyle = "rgba(247, 243, 232, 0.04)";
         ctx.fill();
         ctx.lineWidth = 1.4;
-        ctx.strokeStyle = "rgba(212, 175, 55, 0.26)";
+        ctx.strokeStyle = "rgba(212, 175, 55, 0.24)";
         ctx.stroke();
 
         ctx.direction = "rtl";
         ctx.textAlign = "right";
         ctx.font = `700 22px ${fontStack}`;
-        ctx.fillStyle = "#cbd5e1";
+        ctx.fillStyle = "#DDD6C7";
         const uLabel = fitSingleLine_(ctx, u.name, cellW - 150);
         ctx.fillText(uLabel, cx + cellW - 22, cy + cellH / 2);
 
         ctx.direction = "ltr";
         ctx.textAlign = "left";
         ctx.font = `900 28px ${fontStack}`;
-        ctx.fillStyle = "#f3d77c";
+        ctx.fillStyle = "#F5DC86";
         ctx.fillText(`${u.ok} / ${u.denom}`, cx + 22, cy + cellH / 2);
       });
 
@@ -2365,12 +2613,12 @@ async function downloadCertificatePng() {
     const wishW = Math.ceil(ctx.measureText(wishText).width + 76);
     const wishH = 62;
     roundRectPath_(ctx, (W - wishW) / 2, y, wishW, wishH, 18);
-    ctx.fillStyle = "rgba(212, 175, 55, 0.13)";
+    ctx.fillStyle = "rgba(212, 175, 55, 0.12)";
     ctx.fill();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = "rgba(212, 175, 55, 0.35)";
+    ctx.strokeStyle = "rgba(212, 175, 55, 0.36)";
     ctx.stroke();
-    ctx.fillStyle = "#f3d77c";
+    ctx.fillStyle = "#F5DC86";
     ctx.fillText(wishText, W / 2, y + wishH / 2);
 
     // 11. Footer divider + signature ("made by polar" • Course • Date)
@@ -2379,7 +2627,7 @@ async function downloadCertificatePng() {
     ctx.moveTo(100, footerY - 26);
     ctx.lineTo(W - 100, footerY - 26);
     ctx.lineWidth = 1.2;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+    ctx.strokeStyle = "rgba(247, 243, 232, 0.10)";
     ctx.stroke();
 
     const sigFontReg = "600 24px 'Segoe UI', Tahoma, Arial, sans-serif";
@@ -2406,7 +2654,7 @@ async function downloadCertificatePng() {
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.direction = "ltr";
-    ctx.fillStyle = "#f3d77c";
+    ctx.fillStyle = "#F5DC86";
     ctx.font = sigFontReg;
     ctx.fillText("made by ", fx, footerY);
     fx += madeByW;
@@ -2415,25 +2663,25 @@ async function downloadCertificatePng() {
     fx += polarW;
 
     ctx.font = metaFont;
-    ctx.fillStyle = "#9aa7bd";
+    ctx.fillStyle = "#A69E90";
     ctx.fillText(sepStr, fx, footerY);
     fx += sepW;
 
     ctx.direction = "rtl";
     ctx.textAlign = "right";
-    ctx.fillStyle = "#cbd5e1";
+    ctx.fillStyle = "#DDD6C7";
     ctx.fillText(courseFootTxt, fx + courseFootW, footerY);
     fx += courseFootW;
 
     ctx.direction = "ltr";
     ctx.textAlign = "left";
-    ctx.fillStyle = "#9aa7bd";
+    ctx.fillStyle = "#A69E90";
     ctx.fillText(sepStr, fx, footerY);
     fx += sepW;
 
     ctx.direction = "rtl";
     ctx.textAlign = "right";
-    ctx.fillStyle = "#9aa7bd";
+    ctx.fillStyle = "#A69E90";
     ctx.fillText(dateTxt, fx + dateW, footerY);
 
     const blob = await canvasToPngBlob_(canvas);
@@ -3870,12 +4118,54 @@ function bindTouchSwipeNavigation_() {
     document.getElementById("emCard"),
     () => document.getElementById("view-essay")?.classList.contains("active") &&
           document.getElementById("essay-mcq-pane")?.style.display !== "none",
-    (delta, cardEl) => {
-      const prevIdx = essayIdx;
+    delta => {
       stepEssayMcq(delta);
-      if (essayIdx !== prevIdx) animateSwipeCard_(cardEl, delta);
     }
   );
+}
+
+function bindSpotlightAndRipple_() {
+  const canHover = typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  if (canHover) {
+    let spotRaf = null;
+    let lastEvent = null;
+    const spotSelector = ".mode-card, .lb-home-card, .panel, .opt-btn, .stat-pill, .essay-card";
+    document.addEventListener("pointermove", e => {
+      if (e.pointerType !== "mouse" || prefersReducedMotion_()) return;
+      lastEvent = e;
+      if (spotRaf) return;
+      spotRaf = requestAnimationFrame(() => {
+        spotRaf = null;
+        if (!lastEvent) return;
+        const card = lastEvent.target && lastEvent.target.closest
+          ? lastEvent.target.closest(spotSelector)
+          : null;
+        if (!card) return;
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mouse-x", `${lastEvent.clientX - rect.left}px`);
+        card.style.setProperty("--mouse-y", `${lastEvent.clientY - rect.top}px`);
+      });
+    }, { passive: true });
+  }
+
+  const rippleSelector = ".btn, .icon-btn, .subtab-btn, .chip";
+  document.addEventListener("pointerdown", e => {
+    if (prefersReducedMotion_()) return;
+    const target = e.target && e.target.closest ? e.target.closest(rippleSelector) : null;
+    if (!target || target.disabled) return;
+    const rect = target.getBoundingClientRect();
+    const size = Math.max(rect.width, rect.height) * 1.45;
+    const ripple = document.createElement("span");
+    ripple.className = "gold-ripple";
+    ripple.style.width = `${size}px`;
+    ripple.style.height = `${size}px`;
+    ripple.style.left = `${e.clientX - rect.left}px`;
+    ripple.style.top = `${e.clientY - rect.top}px`;
+    target.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 580);
+  }, { passive: true });
 }
 
 function bindStaticListeners_() {
@@ -3917,6 +4207,7 @@ function bindStaticListeners_() {
   });
 
   bindTouchSwipeNavigation_();
+  bindSpotlightAndRipple_();
 }
 
 function registerServiceWorker_() {

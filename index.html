@@ -11,7 +11,7 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="امتحان السلوك الإداري الشامل — made by polar">
   <meta name="twitter:image" content="assets/logo.png">
-  <meta name="theme-color" content="#0b0e14">
+  <meta name="theme-color" content="#09090B">
   <link rel="icon" type="image/png" href="assets/logo.png">
   <link rel="apple-touch-icon" href="assets/logo.png">
   <link rel="manifest" href="manifest.json">
@@ -22,10 +22,17 @@
 </head>
 <body>
 
+<div class="ambient-bg" aria-hidden="true">
+  <div class="ambient-aura"></div>
+  <div class="ambient-dots"></div>
+</div>
+
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand-group" onclick="goHome()" title="العودة للرئيسية">
-      <img class="brand-logo" id="hdrLogo" src="assets/logo.png" alt="POLAR Logo">
+      <div class="logo-emblem-wrap">
+        <img class="brand-logo" id="hdrLogo" src="assets/logo.png" alt="POLAR Logo">
+      </div>
       <div class="brand-text">
         <span class="brand-title" id="hdrCourseTitle">السلوك الإداري</span>
         <span class="brand-sub"><span class="polar-sig">made by <strong>polar</strong></span></span>
@@ -44,7 +51,9 @@
   <section id="view-home" class="view active">
     <div class="hero-card">
       <div class="leader-banner">ليدر الدفعة دايما معاكم</div>
-      <img class="hero-logo" id="heroLogo" src="assets/logo.png" alt="POLAR Logo">
+      <div class="hero-logo-wrap">
+        <img class="hero-logo" id="heroLogo" src="assets/logo.png" alt="POLAR Logo">
+      </div>
       <h1 class="hero-title" id="heroCourseTitle">امتحان السلوك الإداري الشامل</h1>
       <p class="hero-meta" id="heroCourseSubtitle">الفرقة الأولى • كلية التجارة جامعة بنها</p>
       <div class="hero-sig"><span class="polar-sig">made by <strong>polar</strong></span></div>
@@ -393,9 +402,22 @@
       <div class="cert-student" id="certStudent">طالب كلية التجارة</div>
       <div class="cert-exam-name" id="certExamName">محاكاة امتحان الكلية</div>
 
-      <div class="cert-score-wrap tabular">
-        <span class="cert-score-big" id="certScore">0 / 0</span>
-        <span class="cert-pct" id="certPct">(0%)</span>
+      <div class="cert-ring-wrap">
+        <svg class="cert-ring-svg" viewBox="0 0 180 180" aria-hidden="true">
+          <defs>
+            <linearGradient id="certGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#F5DC86"/>
+              <stop offset="50%" stop-color="#D4AF37"/>
+              <stop offset="100%" stop-color="#A87E1E"/>
+            </linearGradient>
+          </defs>
+          <circle class="cert-ring-track" cx="90" cy="90" r="78" />
+          <circle class="cert-ring-fill" id="certRingProgress" cx="90" cy="90" r="78" stroke="url(#certGoldGrad)" />
+        </svg>
+        <div class="cert-score-wrap tabular">
+          <span class="cert-score-big" id="certScore">0 / 0</span>
+          <span class="cert-pct" id="certPct">(0%)</span>
+        </div>
       </div>
       <div class="cert-grade" id="certGrade">امتياز</div>
 
@@ -548,6 +570,9 @@
 <!-- Accessible Toast Notifications -->
 <div class="toast-region" id="toastRegion" role="region" aria-label="الإشعارات"></div>
 <div class="sr-only" id="toastLive" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<!-- Celebration Confetti Canvas -->
+<canvas id="confettiCanvas" class="confetti-canvas" aria-hidden="true"></canvas>
 
 <script src="app.js" defer></script>
 </body>
