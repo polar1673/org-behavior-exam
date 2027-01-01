@@ -7057,9 +7057,8 @@ function renderLeaderboardTab() {
       const score = toNum_(row.score, 0);
       const total = toNum_(row.total, MOCK_TOTAL);
       const pct = toNum_(row.pct, total ? Math.round((score / total) * 100) : 0);
-      const durTxt = escapeHtml(formatDurationAr(toNum_(row.durationSec, 0)));
-      const unitTxt = formatUnitScoresText_(row);
-      const metaLine = [unitTxt, `الزمن: ${durTxt}`].filter(Boolean).join(" • ");
+      const durSec = toNum_(row.durationSec, 0);
+      const metaLine = durSec > 0 ? `الزمن: ${formatDurationAr(durSec)}` : "محاكاة الكلية";
       html += `
         <div class="lb-row ${rCls}">
           <div class="lb-row-right">
@@ -7096,8 +7095,11 @@ function renderLeaderboardTab() {
       const hasSolved = solved > 0;
       const scoreDenom = hasSolved ? solved : total;
       const realPct = scoreDenom ? Math.min(100, Math.round((score / scoreDenom) * 100)) : 0;
-      const unitTxt = formatUnitScoresText_(row);
-      const metaLine = [hasSolved ? `حل ${solved} من ${total}` : "", unitTxt].filter(Boolean).join(" • ");
+      const durSec = toNum_(row.durationSec, 0);
+      const metaParts = [];
+      if (hasSolved) metaParts.push(`تم حل ${solved} من ${formatQuestionsCount_(total)}`);
+      if (durSec > 0) metaParts.push(`الزمن: ${formatDurationAr(durSec)}`);
+      const metaLine = metaParts.join(" • ") || "التدريب الشامل";
       html += `
         <div class="lb-row ${rCls}">
           <div class="lb-row-right">
