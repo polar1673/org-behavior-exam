@@ -3074,19 +3074,96 @@ function isAnonName_(name) {
   return !s || s === "طالب بدون اسم" || s.startsWith("بدون اسم");
 }
 
-async function submitScoreToCloud(payload) {
-  const el = document.getElementById("certSyncStatus");
-  saveLocalResultRecord_(payload);
+const PENDING_SYNC_KEY = "ob_pending_sync_v1";
+let isSyncing = false;
+
+function createSyncId_() {
+  return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function getPendingSyncQueue_() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PENDING_SYNC_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function setPendingSyncQueue_(queue) {
+  try {
+    if (!Array.isArray(queue) || queue.length === 0) {
+      localStorage.removeItem(PENDING_SYNC_KEY);
+    } else {
+      localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(queue));
+    }
+  } catch (e) {}
+}
+
+function enqueuePendingSync_(payload) {
+  if (!payload || typeof payload !== "object") return;
+  if (!payload.syncId) payload.syncId = createSyncId_();
+  const queue = getPendingSyncQueue_();
+  if (queue.some(item => item && item.syncId === payload.syncId)) return;
+  queue.push(Object.assign({}, payload, { autoSync: true, syncId: payload.syncId }));
+  setPendingSyncQueue_(queue);
+}
+
+function removePendingSyncById_(syncId) {
+  if (!syncId) return;
+  const queue = getPendingSyncQueue_();
+  const next = queue.filter(item => item && item.syncId !== syncId);
+  if (next.length !== queue.length) setPendingSyncQueue_(next);
+}
+
+function showOfflineQueuedStatus_(el, payload) {
+  if (el) {
+    el.style.display = "block";
+    el.className = "sync-status";
+    el.textContent = "تم حفظ النتيجة محلياً وسيتم رفعها تلقائياً عند عودة الاتصال بالإنترنت.";
+  }
+  const rankBox = document.getElementById("certRankBox");
+  if (rankBox && rankBox.style.display !== "none") {
+    const rankMain = document.getElementById("certRankMain");
+    if (rankMain) rankMain.textContent = "الترتيب غير متاح حالياً";
+    const rankSub = document.getElementById("certRankSub");
+    if (rankSub) {
+      rankSub.style.display = "none";
+      rankSub.textContent = "";
+    }
+  }
+  window._lastSyncPayload = payload;
+}
+
+async function submitScoreToCloud(payload, opts) {
+  const fromQueue = Boolean(opts && opts.fromQueue);
+  const el = fromQueue ? null : document.getElementById("certSyncStatus");
+  if (!fromQueue) saveLocalResultRecord_(payload);
 
   if (!isCloudConfigured_()) {
-    el.style.display = "block";
-    el.className = "sync-status ok";
-    el.textContent = "تم حفظ درجتك محلياً على جهازك (وضع العمل المحلي).";
-    return;
+    if (el) {
+      el.style.display = "block";
+      el.className = "sync-status ok";
+      el.textContent = "تم حفظ درجتك محلياً على جهازك (وضع العمل المحلي).";
+    }
+    return false;
   }
-  el.style.display = "block";
-  el.className = "sync-status";
-  el.textContent = isAnonName_(payload.name) ? "جارٍ حفظ النتيجة..." : "جارٍ تسجيل درجتك في السجل وقائمة أفضل 10...";
+
+  if (!payload.syncId) payload.syncId = createSyncId_();
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (!fromQueue) {
+      enqueuePendingSync_(payload);
+      showOfflineQueuedStatus_(el, payload);
+    }
+    return false;
+  }
+
+  if (el) {
+    el.style.display = "block";
+    el.className = "sync-status";
+    el.textContent = isAnonName_(payload.name) ? "جارٍ حفظ النتيجة..." : "جارٍ تسجيل درجتك في السجل وقائمة أفضل 10...";
+  }
   try {
     const res = await fetch(API_URL, {
       method: "POST",
@@ -3096,44 +3173,65 @@ async function submitScoreToCloud(payload) {
     });
     const resJson = await res.json().catch(() => ({ ok: res.ok }));
     if (res.ok && resJson && resJson.ok !== false) {
-      el.className = "sync-status ok";
-      const isAnon = isAnonName_(payload.name);
-      const isRankable = payload.examType === "محاكاة امتحان الكلية" || (payload.examType === "التدريب الشامل" && Number(payload.total) === QUESTIONS.length);
-      const isTop10Eligible = !isAnon && isRankable;
-      if (isAnon) {
-        el.textContent = "تم حفظ نتيجتك في الإحصائيات العامة (اكتب اسمك في الرئيسية لو حابب تظهر في لوحة الشرف).";
-      } else {
-        el.textContent = isTop10Eligible
-          ? "تم تسجيل درجتك بنجاح في السجل وقائمة أفضل 10."
-          : "تم تسجيل درجتك بنجاح في سجل الطلاب.";
-      }
-      if (isRankable) {
-        if (typeof resJson.rank === "number" && resJson.rank > 0) {
-          applyServerRankToBench_(payload, resJson);
-          renderCertRank_(resJson, payload);
+      if (!fromQueue && payload.syncId) removePendingSyncById_(payload.syncId);
+      if (el) {
+        el.className = "sync-status ok";
+        const isAnon = isAnonName_(payload.name);
+        const isRankable = payload.examType === "محاكاة امتحان الكلية" || (payload.examType === "التدريب الشامل" && Number(payload.total) === QUESTIONS.length);
+        const isTop10Eligible = !isAnon && isRankable;
+        if (isAnon) {
+          el.textContent = "تم حفظ نتيجتك في الإحصائيات العامة (اكتب اسمك في الرئيسية لو حابب تظهر في لوحة الشرف).";
         } else {
-          fetchRankBench_(true).then(() => {
-            const est = estimateRankFromBench_(payload);
-            if (est) renderCertRank_(est, payload);
-          });
+          el.textContent = isTop10Eligible
+            ? "تم تسجيل درجتك بنجاح في السجل وقائمة أفضل 10."
+            : "تم تسجيل درجتك بنجاح في سجل الطلاب.";
+        }
+        if (isRankable) {
+          if (typeof resJson.rank === "number" && resJson.rank > 0) {
+            applyServerRankToBench_(payload, resJson);
+            renderCertRank_(resJson, payload);
+          } else {
+            fetchRankBench_(true).then(() => {
+              const est = estimateRankFromBench_(payload);
+              if (est) renderCertRank_(est, payload);
+            });
+          }
         }
       }
+      return true;
     } else {
       throw new Error("HTTP " + res.status);
     }
   } catch (err) {
-    el.className = "sync-status bad";
-    el.innerHTML = 'تعذر الاتصال بالسجل الآن. <button class="btn btn-sm" style="margin-right:6px;" onclick="retryLastSync()">إعادة المحاولة</button>';
-    const rankBox = document.getElementById("certRankBox");
-    if (rankBox && rankBox.style.display !== "none") {
-      document.getElementById("certRankMain").textContent = "الترتيب غير متاح حالياً";
-      const rankSub = document.getElementById("certRankSub");
-      if (rankSub) {
-        rankSub.style.display = "none";
-        rankSub.textContent = "";
+    if (!fromQueue) {
+      enqueuePendingSync_(payload);
+      showOfflineQueuedStatus_(el, payload);
+    }
+    return false;
+  }
+}
+
+async function flushPendingSync() {
+  if (!isCloudConfigured_() || isSyncing) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return;
+  const queue = getPendingSyncQueue_();
+  if (!queue.length) return;
+
+  isSyncing = true;
+  try {
+    for (let i = 0; i < queue.length; i++) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) break;
+      const item = queue[i];
+      if (!item || typeof item !== "object") continue;
+      const ok = await submitScoreToCloud(item, { fromQueue: true });
+      if (ok) {
+        removePendingSyncById_(item.syncId);
+      } else {
+        break;
       }
     }
-    window._lastSyncPayload = payload;
+  } finally {
+    isSyncing = false;
   }
 }
 
@@ -3241,13 +3339,18 @@ function maybeAutoSyncTraining_(isPageLeave) {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") {
     maybeAutoSyncTraining_(true);
-  } else if (!checkExpiredMock_()) {
-    tickMockTimer_();
-    if (document.getElementById("view-home").classList.contains("active")) {
-      updateHomeUI();
+  } else {
+    if (navigator.onLine) flushPendingSync();
+    if (!checkExpiredMock_()) {
+      tickMockTimer_();
+      if (document.getElementById("view-home").classList.contains("active")) {
+        updateHomeUI();
+      }
     }
   }
 });
+
+window.addEventListener("online", flushPendingSync);
 
 window.addEventListener("pagehide", () => {
   maybeAutoSyncTraining_(true);
@@ -4306,6 +4409,7 @@ async function initApp_() {
     if (new URLSearchParams(window.location.search).get("admin") === "1") {
       openAdminGate();
     }
+    if (navigator.onLine) flushPendingSync();
     fetchRankBench_(false);
   } catch (err) {
     console.error("Failed to load exam data:", err);
