@@ -71,6 +71,7 @@ function createDefaultState_() {
     studentName: "",
     clientId: generateClientId_(),
     lastAutoSyncedCount: 0,
+    bestSyncedScore: 0,
     skipNamePrompt: false,
     resetAt: 0,
     stateUpdatedAt: 0,
@@ -235,6 +236,12 @@ function sanitizeState_(rawObj) {
   if (typeof rawObj.lastAutoSyncedCount === "number" && Number.isFinite(rawObj.lastAutoSyncedCount) && rawObj.lastAutoSyncedCount >= 0) {
     clean.lastAutoSyncedCount = Math.floor(rawObj.lastAutoSyncedCount);
   } else if (rawObj.lastAutoSyncedCount !== undefined) {
+    repaired = true;
+  }
+
+  if (typeof rawObj.bestSyncedScore === "number" && Number.isFinite(rawObj.bestSyncedScore) && rawObj.bestSyncedScore >= 0) {
+    clean.bestSyncedScore = Math.floor(rawObj.bestSyncedScore);
+  } else if (rawObj.bestSyncedScore !== undefined) {
     repaired = true;
   }
 
@@ -556,6 +563,8 @@ function applyBrandingFromConfig_() {
 
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", state.theme);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", state.theme === "light" ? "#F8F4EA" : "#09090B");
   const btn = document.getElementById("themeBtn");
   if (btn) btn.textContent = state.theme === "dark" ? "نهاري" : "ليلي";
 }
@@ -2133,6 +2142,7 @@ function showCertificate(opts) {
   const syncEl = document.getElementById("certSyncStatus");
   syncEl.style.display = "none";
   syncEl.className = "sync-status";
+  activeCertSyncId = null;
   if (opts.syncPayload) {
     const isRankable = opts.syncPayload.examType === "محاكاة امتحان الكلية" ||
       (opts.syncPayload.examType === "التدريب الشامل" && Number(opts.syncPayload.total) === QUESTIONS.length);
@@ -2384,7 +2394,7 @@ async function downloadCertificatePng() {
     const subLines = info.courseSubtitle ? wrapCanvasLines_(mctx, info.courseSubtitle, 960) : [];
 
     mctx.font = `900 54px ${fontStack}`;
-    const studentLines = wrapCanvasLines_(mctx, info.studentName, 960);
+    const studentLines = wrapCanvasLines_(mctx, info.studentName, 960).map(l => fitSingleLine_(mctx, l, 960));
 
     mctx.font = `700 28px ${fontStack}`;
     const examLines = wrapCanvasLines_(mctx, info.examName, 940);
@@ -2736,7 +2746,7 @@ async function downloadCertificatePng() {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
 
-    showToast_("تم تحميل الشهادة كصورة PNG بنجاح", "ok");
+    showToast_("بدأ تنزيل الشهادة. لو ما ظهرتش، افتح الموقع في Chrome أو Safari.", "ok");
   } catch (err) {
     console.error("Certificate PNG export failed:", err);
     showToast_("تعذر إنشاء صورة الشهادة حالياً", "bad");
@@ -3124,10 +3134,13 @@ function enqueuePendingSync_(payload, opts) {
   if (!payload || typeof payload !== "object") return;
   if (!payload.syncId) payload.syncId = createSyncId_();
   const forceAutoSync = opts && typeof opts.forceAutoSync === "boolean" ? opts.forceAutoSync : true;
-  const queue = getPendingSyncQueue_();
+  let queue = getPendingSyncQueue_();
   if (queue.some(item => item && item.syncId === payload.syncId)) return;
   const entry = Object.assign({}, payload, { syncId: payload.syncId });
   if (forceAutoSync) entry.autoSync = true;
+  if (entry.autoSync && entry.examType === "التدريب الشامل") {
+    queue = queue.filter(i => !(i && i.autoSync && i.examType === entry.examType && i.clientId === entry.clientId));
+  }
   queue.push(entry);
   setPendingSyncQueue_(queue);
 }
@@ -3307,6 +3320,7 @@ async function flushPendingSync() {
       const item = queue[i];
       if (!item || typeof item !== "object") continue;
       if (item.syncId && inFlightSyncIds.has(item.syncId)) continue;
+      if (item.syncId && !getPendingSyncQueue_().some(q => q && q.syncId === item.syncId)) continue;
       const result = await sendScoreRequest_(item, { fromQueue: true });
       if (result.ok) {
         removePendingSyncById_(item.syncId);
@@ -3369,6 +3383,7 @@ function maybeAutoSyncTraining_(isPageLeave) {
   if (!isCloudConfigured_()) return;
   const info = buildFullTrainingPayload_();
   if (!info) return;
+  if (info.payload.score < (Number(state.bestSyncedScore) || 0)) return;
   const solved = info.solved;
   const prev = toNum_(state.lastAutoSyncedCount, 0);
 
@@ -3376,6 +3391,8 @@ function maybeAutoSyncTraining_(isPageLeave) {
     if (solved <= prev) return;
     // Queue BEFORE beacon/keepalive so unconfirmed progress is re-sent on next load
     // with the same syncId (backend is idempotent on syncId).
+    state.bestSyncedScore = info.payload.score;
+    saveState();
     enqueuePendingSync_(info.payload, { forceAutoSync: true });
     const bodyStr = JSON.stringify(info.payload);
     let beaconQueued = false;
@@ -3412,6 +3429,8 @@ function maybeAutoSyncTraining_(isPageLeave) {
   const hitMilestone = (solved === 5) || (solved % 10 === 0) || (solved === QUESTIONS.length);
   if (!hitMilestone || solved <= prev) return;
 
+  state.bestSyncedScore = info.payload.score;
+  saveState();
   enqueuePendingSync_(info.payload, { forceAutoSync: true });
   fetch(API_URL, {
     method: "POST",
@@ -3794,7 +3813,7 @@ function renderCertRank_(res, payload) {
     if (isAnon) {
       sub.className = "cert-rank-sub muted";
       sub.textContent = "اكتب اسمك في الصفحة الرئيسية لتثبيت ترتيبك في لوحة الشرف";
-    } else if (rankNum <= 10) {
+    } else if (rankNum <= 10 || (res.tenthScore != null && payload.score > Number(res.tenthScore))) {
       sub.className = "cert-rank-sub";
       const bestS = res.bestScore != null ? toNum_(res.bestScore, 0) : null;
       const extra = (bestS !== null && bestS > payload.score)
@@ -4045,7 +4064,9 @@ async function fetchAdminAll() {
     if (!res.ok || !data || data.ok !== true) {
       adminPassSession = "";
       goHome();
-      openInfoModal("كلمة المرور غير صحيحة", (data && data.error) ? String(data.error) : "يرجى التحقق من كلمة مرور الليدر والمحاولة مرة أخرى.");
+      const errMsg = (data && data.error) ? String(data.error) : "";
+      const title = errMsg.includes("كلمة المرور غير صحيحة") ? "كلمة المرور غير صحيحة" : "تعذر فتح لوحة الليدر";
+      openInfoModal(title, errMsg || "يرجى التحقق من كلمة مرور الليدر والمحاولة مرة أخرى.");
       return;
     }
     adminRowsCache = Array.isArray(data.rows) ? data.rows : [];
@@ -4054,6 +4075,30 @@ async function fetchAdminAll() {
   } catch (err) {
     host.innerHTML = `<div class="empty-state">تعذر جلب السجل حالياً. تأكد من الاتصال بالإنترنت.</div>`;
   }
+}
+
+function parseEgyptTime_(raw) {
+  const s = String(raw || "").trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) {
+    const d = new Date(s.replace(/\s*\(.*\)\s*$/, ""));
+    if (!s || isNaN(d.getTime())) return null;
+    const p = {};
+    new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    }).formatToParts(d).forEach(x => { p[x.type] = x.value; });
+    m = [null, p.year, p.month, p.day, p.hour, p.minute, p.second];
+  }
+  const [y, mo, da, h, mi, se] = m.slice(1).map(v => Number(v || 0));
+  return { y, mo, da, h, mi, key: Date.UTC(y, mo - 1, da, h, mi, se) };
+}
+
+function formatEgyptTime_(raw, withYear) {
+  const t = parseEgyptTime_(raw);
+  if (!t) return String(raw || "").trim() || "—";
+  const p = n => String(n).padStart(2, "0");
+  return `${p(t.da)}/${p(t.mo)}${withYear ? "/" + p(t.y % 100) : ""} ${p(t.h % 12 || 12)}:${p(t.mi)} ${t.h < 12 ? "AM" : "PM"}`;
 }
 
 function updateAdminStats() {
@@ -4092,7 +4137,7 @@ function getFilteredAdminRows() {
       list.sort((a, b) => (toNum_(b.pct, 0) - toNum_(a.pct, 0)) || (toNum_(b.score, 0) - toNum_(a.score, 0)) || ((toNum_(a.durationSec, 0) || 999999) - (toNum_(b.durationSec, 0) || 999999)));
     }
   } else {
-    list.sort((a, b) => toNum_(b.rowIdx, 0) - toNum_(a.rowIdx, 0));
+    list.sort((a, b) => ((parseEgyptTime_(b.time)?.key || 0) - (parseEgyptTime_(a.time)?.key || 0)) || ((Number(b.rowIdx) || 0) - (Number(a.rowIdx) || 0)));
   }
   return list;
 }
@@ -4142,7 +4187,7 @@ function renderAdminTable() {
         <td style="font-weight:800;color:${realPct >= 60 ? 'var(--ok)' : 'var(--bad)'};">${realPct}%</td>
         ${unitCells}
         <td>${durTxt}</td>
-        <td style="color:var(--text-muted);font-size:0.78rem;direction:ltr;text-align:right;">${escapeHtml(r.time || "")}</td>
+        <td style="color:var(--text-muted);font-size:0.78rem;direction:ltr;text-align:right;">${escapeHtml(formatEgyptTime_(r.time))}</td>
       </tr>`;
   });
   html += `</tbody></table></div>`;
@@ -4176,7 +4221,7 @@ function exportAdminCsv() {
     const realPct = (!isMock && hasSolved) ? Math.min(100, Math.round((score / solved) * 100)) : pct;
     const unitVals = UNITS.map(u => getRowUnitScoreCell_(r, u));
     const dur = toNum_(r.durationSec, 0);
-    lines.push([i + 1, String(r.name || ""), examTypeStr, hasSolved ? solved : "", score, total, realPct, ...unitVals, dur, String(r.time || "")].map(esc).join(","));
+    lines.push([i + 1, String(r.name || ""), examTypeStr, hasSolved ? solved : "", score, total, realPct, ...unitVals, dur, formatEgyptTime_(r.time, true)].map(esc).join(","));
   });
   const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
   const a = document.createElement("a");
@@ -4192,6 +4237,8 @@ function openResetModal() {
     "سيتم مسح جميع إجاباتك المحفوظة وقائمة الأخطاء وامتحان المحاكاة للبدء من الصفر (مع الاحتفاظ باسمك والثيم). هل أنت متأكد؟",
     () => {
       stopTimer();
+      const okNow = QUESTIONS.filter(q => state.trainAns[q.id] === q.ans).length;
+      if ((Number(state.lastAutoSyncedCount) || 0) > 0) state.bestSyncedScore = Math.max(Number(state.bestSyncedScore) || 0, okNow);
       state.trainAns = {};
       state.essayAns = {};
       state.essayDrafts = {};

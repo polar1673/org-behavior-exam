@@ -1,5 +1,5 @@
 /* ==================== LIGHTWEIGHT OFFLINE SERVICE WORKER ==================== */
-const CACHE_NAME = "ob-polar-pwa-v11";
+const CACHE_NAME = "ob-polar-pwa-v12";
 const NETWORK_TIMEOUT_MS = 4000;
 const CORE_ASSETS = [
   "./",
@@ -34,7 +34,8 @@ function networkFirstWithTimeout_(req, isNavigation, timeoutMs) {
         .catch(() => {});
     }, timeoutMs);
 
-    fetch(req)
+    const fetchPromise = isNavigation ? fetch(req) : fetch(req, { cache: "no-cache" });
+    fetchPromise
       .then(res => {
         if (res && res.ok) {
           const copy = res.clone();

@@ -60,7 +60,7 @@
   --gold-gradient: linear-gradient(135deg, #D4AF37 0%, #A87E1E 55%, #7D5B12 100%);
   --text-primary: #181611;
   --text-secondary: #5D564B;
-  --success: #059669;
+  --success: #047857;
   --danger: #DC2626;
 
   --bg-soft: #F2ECDD;
@@ -138,17 +138,17 @@ em, i {
 .ambient-aura {
   position: absolute;
   inset-block-start: -180px;
-  inset-inline-start: 50%;
+  left: 50%;
   width: min(92vw, 760px);
   height: 460px;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(245, 220, 134, 0.15) 0%, rgba(212, 175, 55, 0.07) 38%, transparent 72%);
+  background: radial-gradient(closest-side, rgba(245, 220, 134, 0.15) 0%, rgba(212, 175, 55, 0.07) 50%, transparent 100%);
   opacity: 0.9;
 }
 
 [data-theme="light"] .ambient-aura {
-  background: radial-gradient(circle, rgba(212, 175, 55, 0.16) 0%, rgba(168, 126, 30, 0.06) 42%, transparent 72%);
+  background: radial-gradient(closest-side, rgba(212, 175, 55, 0.16) 0%, rgba(168, 126, 30, 0.06) 55%, transparent 100%);
 }
 
 .ambient-dots {
@@ -488,11 +488,11 @@ em, i {
   content: "";
   position: absolute;
   inset-block-start: -90px;
-  inset-inline-start: 50%;
+  left: 50%;
   transform: translateX(-50%);
   width: 380px;
   height: 200px;
-  background: radial-gradient(circle, rgba(245, 220, 134, 0.14) 0%, transparent 72%);
+  background: radial-gradient(closest-side, rgba(245, 220, 134, 0.14) 0%, transparent 100%);
   pointer-events: none;
 }
 
@@ -936,7 +936,7 @@ em, i {
 .q-watermark-bg {
   position: absolute;
   inset-block-start: 50%;
-  inset-inline-start: 50%;
+  left: 50%;
   transform: translate(-50%, -50%);
   width: 220px;
   height: 220px;
@@ -1899,6 +1899,9 @@ em, i {
   padding: 24px;
   max-width: 410px;
   width: 100%;
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   text-align: center;
   box-shadow: var(--shadow);
 }
@@ -2582,7 +2585,7 @@ em, i {
 .toast-region {
   position: fixed;
   inset-block-end: 20px;
-  inset-inline-start: 50%;
+  left: 50%;
   transform: translateX(-50%);
   z-index: 95;
   display: flex;
@@ -2742,6 +2745,7 @@ em, i {
   .qmap-cell { height: 44px; min-block-size: 44px; }
   .cert-ring-wrap { width: 176px; height: 176px; }
   .cert-score-big { font-size: 1.85rem; }
+  .toast-close { min-inline-size: 44px; min-block-size: 44px; }
 }
 
 @media (max-width: 420px) {
@@ -2784,5 +2788,6 @@ em, i {
 }
 
 [data-theme="light"] .polar-view-sig {
-  color: #A87E1E;
+  color: var(--gold-light);
+  opacity: 1;
 }
