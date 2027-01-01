@@ -1,5 +1,5 @@
 /* ==================== LIGHTWEIGHT OFFLINE SERVICE WORKER ==================== */
-const CACHE_NAME = "ob-polar-pwa-v12";
+const CACHE_NAME = "ob-polar-pwa-v13";
 const NETWORK_TIMEOUT_MS = 4000;
 const CORE_ASSETS = [
   "./",
