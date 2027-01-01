@@ -929,10 +929,27 @@ function startCustomQuiz() {
     openInfoModal("لا توجد أسئلة مطابقة", "اختر وحدة دراسية واحدة على الأقل وتأكد من وجود أسئلة مطابقة لنوع السؤال المختار.");
     return;
   }
-  let pool = orderMcqThenTf(matched, !!customConfig.shuffle);
+  let pool;
   if (customConfig.count !== "all") {
-    const limit = Math.max(1, parseInt(customConfig.count, 10) || pool.length);
-    pool = pool.slice(0, limit);
+    const limit = Math.max(1, parseInt(customConfig.count, 10) || matched.length);
+    const mcqs = matched.filter(q => q && !q.tf);
+    const tfs = matched.filter(q => q && q.tf === true);
+    const orderedMcqs = customConfig.shuffle ? shuffleArray_(mcqs) : mcqs;
+    const orderedTfs = customConfig.shuffle ? shuffleArray_(tfs) : tfs;
+    if (customConfig.type === "all" && orderedMcqs.length > 0 && orderedTfs.length > 0 && limit >= 2 && limit < matched.length) {
+      let tfCount = Math.round((limit * orderedTfs.length) / matched.length);
+      tfCount = Math.max(1, Math.min(orderedTfs.length, Math.min(limit - 1, tfCount)));
+      let mcqCount = limit - tfCount;
+      if (mcqCount > orderedMcqs.length) {
+        mcqCount = orderedMcqs.length;
+        tfCount = Math.min(orderedTfs.length, limit - mcqCount);
+      }
+      pool = orderedMcqs.slice(0, mcqCount).concat(orderedTfs.slice(0, tfCount));
+    } else {
+      pool = orderedMcqs.concat(orderedTfs).slice(0, limit);
+    }
+  } else {
+    pool = orderMcqThenTf(matched, !!customConfig.shuffle);
   }
   pool = orderMcqThenTf(pool, false);
 
@@ -3075,7 +3092,10 @@ function isAnonName_(name) {
 }
 
 const PENDING_SYNC_KEY = "ob_pending_sync_v1";
+const SYNC_TIMEOUT_MS = 20000;
 let isSyncing = false;
+let activeCertSyncId = null;
+const inFlightSyncIds = new Set();
 
 function createSyncId_() {
   return `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -3100,12 +3120,15 @@ function setPendingSyncQueue_(queue) {
   } catch (e) {}
 }
 
-function enqueuePendingSync_(payload) {
+function enqueuePendingSync_(payload, opts) {
   if (!payload || typeof payload !== "object") return;
   if (!payload.syncId) payload.syncId = createSyncId_();
+  const forceAutoSync = opts && typeof opts.forceAutoSync === "boolean" ? opts.forceAutoSync : true;
   const queue = getPendingSyncQueue_();
   if (queue.some(item => item && item.syncId === payload.syncId)) return;
-  queue.push(Object.assign({}, payload, { autoSync: true, syncId: payload.syncId }));
+  const entry = Object.assign({}, payload, { syncId: payload.syncId });
+  if (forceAutoSync) entry.autoSync = true;
+  queue.push(entry);
   setPendingSyncQueue_(queue);
 }
 
@@ -3116,11 +3139,18 @@ function removePendingSyncById_(syncId) {
   if (next.length !== queue.length) setPendingSyncQueue_(next);
 }
 
-function showOfflineQueuedStatus_(el, payload) {
+function isRetryableServerError_(errMsg) {
+  return /مشغول|busy|lock|timeout|مهلة/i.test(String(errMsg || ""));
+}
+
+function showOfflineQueuedStatus_(el, payload, customMsg) {
   if (el) {
     el.style.display = "block";
     el.className = "sync-status";
-    el.textContent = "تم حفظ النتيجة محلياً وسيتم رفعها تلقائياً عند عودة الاتصال بالإنترنت.";
+    const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+    el.textContent = customMsg || (isOffline
+      ? "تم حفظ النتيجة محلياً وسيتم رفعها تلقائياً عند عودة الاتصال بالإنترنت."
+      : "تم حفظ النتيجة محلياً وتعذر رفعها حالياً، وسيُعاد المحاولة تلقائياً.");
   }
   const rankBox = document.getElementById("certRankBox");
   if (rankBox && rankBox.style.display !== "none") {
@@ -3135,7 +3165,7 @@ function showOfflineQueuedStatus_(el, payload) {
   window._lastSyncPayload = payload;
 }
 
-async function submitScoreToCloud(payload, opts) {
+async function sendScoreRequest_(payload, opts) {
   const fromQueue = Boolean(opts && opts.fromQueue);
   const el = fromQueue ? null : document.getElementById("certSyncStatus");
   if (!fromQueue) saveLocalResultRecord_(payload);
@@ -3146,35 +3176,63 @@ async function submitScoreToCloud(payload, opts) {
       el.className = "sync-status ok";
       el.textContent = "تم حفظ درجتك محلياً على جهازك (وضع العمل المحلي).";
     }
-    return false;
+    return { ok: false, permanent: false, reason: "unconfigured" };
   }
 
   if (!payload.syncId) payload.syncId = createSyncId_();
+  const syncId = payload.syncId;
 
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    if (!fromQueue) {
-      enqueuePendingSync_(payload);
-      showOfflineQueuedStatus_(el, payload);
-    }
-    return false;
+  if (!fromQueue) {
+    activeCertSyncId = syncId;
+    window._lastSyncPayload = payload;
+    // Write-ahead: persist to queue BEFORE attempting network fetch
+    enqueuePendingSync_(payload, { forceAutoSync: false });
   }
 
-  if (el) {
+  const isCurrentCert = () => Boolean(el && activeCertSyncId === syncId);
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (isCurrentCert()) {
+      showOfflineQueuedStatus_(el, payload);
+    }
+    return { ok: false, permanent: false, reason: "offline" };
+  }
+
+  // Prevent sending the same queued item twice concurrently in the same tab
+  if (inFlightSyncIds.has(syncId)) {
+    return { ok: false, permanent: false, reason: "in_flight" };
+  }
+
+  if (isCurrentCert()) {
     el.style.display = "block";
     el.className = "sync-status";
     el.textContent = isAnonName_(payload.name) ? "جارٍ حفظ النتيجة..." : "جارٍ تسجيل درجتك في السجل وقائمة أفضل 10...";
   }
+
+  inFlightSyncIds.add(syncId);
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), SYNC_TIMEOUT_MS) : null;
   try {
-    const res = await fetch(API_URL, {
+    const fetchOpts = {
       method: "POST",
       redirect: "follow",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(payload)
-    });
-    const resJson = await res.json().catch(() => ({ ok: res.ok }));
-    if (res.ok && resJson && resJson.ok !== false) {
-      if (!fromQueue && payload.syncId) removePendingSyncById_(payload.syncId);
-      if (el) {
+    };
+    if (controller) fetchOpts.signal = controller.signal;
+
+    const res = await fetch(API_URL, fetchOpts);
+    const resJson = await res.json().catch(() => null);
+    if (res.ok && resJson && resJson.ok === true) {
+      removePendingSyncById_(syncId);
+      if (payload.autoSync && payload.examType === "التدريب الشامل") {
+        const syncedCount = toNum_(payload.solved, 0);
+        if (syncedCount > toNum_(state.lastAutoSyncedCount, 0)) {
+          state.lastAutoSyncedCount = syncedCount;
+          saveState();
+        }
+      }
+      if (isCurrentCert()) {
         el.className = "sync-status ok";
         const isAnon = isAnonName_(payload.name);
         const isRankable = payload.examType === "محاكاة امتحان الكلية" || (payload.examType === "التدريب الشامل" && Number(payload.total) === QUESTIONS.length);
@@ -3192,41 +3250,71 @@ async function submitScoreToCloud(payload, opts) {
             renderCertRank_(resJson, payload);
           } else {
             fetchRankBench_(true).then(() => {
+              if (!isCurrentCert()) return;
               const est = estimateRankFromBench_(payload);
               if (est) renderCertRank_(est, payload);
             });
           }
         }
       }
-      return true;
-    } else {
-      throw new Error("HTTP " + res.status);
+      return { ok: true, permanent: false, reason: "ok" };
     }
+
+    // Explicit server rejection (ok: false) for an invalid payload must not block queued items behind it
+    if (res.ok && resJson && resJson.ok === false) {
+      const errMsg = String(resJson.error || "");
+      const retryable = isRetryableServerError_(errMsg);
+      if (!retryable) {
+        removePendingSyncById_(syncId);
+        if (isCurrentCert()) {
+          showOfflineQueuedStatus_(el, payload, errMsg ? `تعذر تسجيل النتيجة: ${errMsg}` : "تعذر تسجيل النتيجة بسبب بيانات غير صالحة.");
+        }
+        return { ok: false, permanent: true, reason: errMsg || "rejected" };
+      }
+      if (isCurrentCert()) {
+        showOfflineQueuedStatus_(el, payload);
+      }
+      return { ok: false, permanent: false, reason: errMsg || "busy" };
+    }
+
+    throw new Error("Invalid server response (HTTP " + res.status + ")");
   } catch (err) {
-    if (!fromQueue) {
-      enqueuePendingSync_(payload);
+    if (isCurrentCert()) {
       showOfflineQueuedStatus_(el, payload);
     }
-    return false;
+    return { ok: false, permanent: false, reason: String(err && err.message || err) };
+  } finally {
+    if (timer) clearTimeout(timer);
+    inFlightSyncIds.delete(syncId);
   }
+}
+
+async function submitScoreToCloud(payload, opts) {
+  const result = await sendScoreRequest_(payload, opts);
+  return Boolean(result && result.ok === true);
 }
 
 async function flushPendingSync() {
   if (!isCloudConfigured_() || isSyncing) return;
-  if (typeof navigator !== "undefined" && !navigator.onLine) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   const queue = getPendingSyncQueue_();
   if (!queue.length) return;
 
   isSyncing = true;
   try {
     for (let i = 0; i < queue.length; i++) {
-      if (typeof navigator !== "undefined" && !navigator.onLine) break;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) break;
       const item = queue[i];
       if (!item || typeof item !== "object") continue;
-      const ok = await submitScoreToCloud(item, { fromQueue: true });
-      if (ok) {
+      if (item.syncId && inFlightSyncIds.has(item.syncId)) continue;
+      const result = await sendScoreRequest_(item, { fromQueue: true });
+      if (result.ok) {
         removePendingSyncById_(item.syncId);
+      } else if (result.permanent) {
+        // Invalid payload rejected by server — already removed; do not block items behind it
+        continue;
       } else {
+        // Transient error — keep queued and stop flushing for now
         break;
       }
     }
@@ -3262,7 +3350,8 @@ function buildFullTrainingPayload_() {
       unitScores: buildUnitScoresMap_(breakdown),
       durationSec: 0,
       clientId: state.clientId || "",
-      autoSync: true
+      autoSync: true,
+      syncId: createSyncId_()
     }
   };
 }
@@ -3285,39 +3374,59 @@ function maybeAutoSyncTraining_(isPageLeave) {
 
   if (isPageLeave) {
     if (solved <= prev) return;
-    state.lastAutoSyncedCount = solved;
-    saveState();
+    // Queue BEFORE beacon/keepalive so unconfirmed progress is re-sent on next load
+    // with the same syncId (backend is idempotent on syncId).
+    enqueuePendingSync_(info.payload, { forceAutoSync: true });
     const bodyStr = JSON.stringify(info.payload);
+    let beaconQueued = false;
     try {
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon(API_URL, new Blob([bodyStr], { type: "text/plain;charset=utf-8" }));
-        return;
+      if (typeof navigator !== "undefined" && navigator.sendBeacon) {
+        beaconQueued = navigator.sendBeacon(API_URL, new Blob([bodyStr], { type: "text/plain;charset=utf-8" }));
       }
-    } catch (e) {}
+    } catch (e) {
+      beaconQueued = false;
+    }
+    if (beaconQueued) return;
+
     fetch(API_URL, {
       method: "POST",
       redirect: "follow",
       keepalive: true,
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: bodyStr
-    }).catch(() => {});
+    })
+      .then(r => r.json().catch(() => null))
+      .then(data => {
+        if (data && data.ok === true) {
+          removePendingSyncById_(info.payload.syncId);
+          if (solved > toNum_(state.lastAutoSyncedCount, 0)) {
+            state.lastAutoSyncedCount = solved;
+            saveState();
+          }
+        }
+      })
+      .catch(() => {});
     return;
   }
 
   const hitMilestone = (solved === 5) || (solved % 10 === 0) || (solved === QUESTIONS.length);
   if (!hitMilestone || solved <= prev) return;
 
-  state.lastAutoSyncedCount = solved;
-  saveState();
+  enqueuePendingSync_(info.payload, { forceAutoSync: true });
   fetch(API_URL, {
     method: "POST",
     redirect: "follow",
     headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify(info.payload)
   })
-    .then(r => r.json().catch(() => ({ ok: r.ok })))
-    .then(data => {
-      if (data && data.ok !== false) {
+    .then(r => r.json().catch(() => null).then(data => ({ resOk: r.ok, data })))
+    .then(({ resOk, data }) => {
+      if (resOk && data && data.ok === true) {
+        removePendingSyncById_(info.payload.syncId);
+        if (solved > toNum_(state.lastAutoSyncedCount, 0)) {
+          state.lastAutoSyncedCount = solved;
+          saveState();
+        }
         if (typeof data.rank === "number" && data.rank > 0) {
           applyServerRankToBench_(info.payload, data);
           updateLiveHud_();
@@ -3328,12 +3437,11 @@ function maybeAutoSyncTraining_(isPageLeave) {
             : "تم تحديث درجتك في لوحة الشرف";
           flashAutoSyncPill_(msg);
         }
+      } else if (resOk && data && data.ok === false && !isRetryableServerError_(data.error)) {
+        removePendingSyncById_(info.payload.syncId);
       }
     })
-    .catch(() => {
-      state.lastAutoSyncedCount = prev;
-      saveState();
-    });
+    .catch(() => {});
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -3927,10 +4035,14 @@ async function fetchAdminAll() {
   const host = document.getElementById("adminTableHost");
   host.innerHTML = `<div class="empty-state">جارٍ تحميل سجل جميع الطلاب...</div>`;
   try {
-    const url = `${API_URL}?action=all&pass=${encodeURIComponent(adminPassSession)}&_t=${Date.now()}`;
-    const res = await fetch(url);
-    const data = await res.json();
-    if (!data || !data.ok) {
+    const res = await fetch(API_URL, {
+      method: "POST",
+      redirect: "follow",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "all", pass: adminPassSession })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.ok !== true) {
       adminPassSession = "";
       goHome();
       openInfoModal("كلمة المرور غير صحيحة", (data && data.error) ? String(data.error) : "يرجى التحقق من كلمة مرور الليدر والمحاولة مرة أخرى.");
@@ -4339,6 +4451,47 @@ function registerServiceWorker_() {
   });
 }
 
+async function fetchExamDataWithFallback_(url, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+    const finishResolve = val => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(val);
+    };
+    const finishReject = err => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      reject(err);
+    };
+    const readCached = () => {
+      if (typeof caches === "undefined" || !caches.match) return Promise.resolve(null);
+      return caches.match(url, { ignoreSearch: true }).then(res => (res && res.ok ? res : null)).catch(() => null);
+    };
+
+    timer = setTimeout(() => {
+      readCached().then(cached => {
+        if (cached) finishResolve(cached);
+      }).catch(() => {});
+    }, timeoutMs);
+
+    fetch(url, { cache: "no-store" })
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        finishResolve(res);
+      })
+      .catch(err => {
+        readCached().then(cached => {
+          if (cached) finishResolve(cached);
+          else finishReject(err);
+        }).catch(() => finishReject(err));
+      });
+  });
+}
+
 /* ==================== BOOTSTRAP ==================== */
 async function initApp_() {
   bindStaticListeners_();
@@ -4350,7 +4503,7 @@ async function initApp_() {
     if (typeof window !== "undefined" && isPlainObj_(window.__INLINE_EXAM_DATA__)) {
       data = window.__INLINE_EXAM_DATA__;
     } else {
-      const res = await fetch(DATA_URL, { cache: "no-store" });
+      const res = await fetchExamDataWithFallback_(DATA_URL, 4000);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       data = await res.json();
     }
