@@ -7,7 +7,7 @@
     "mockDurationSec": 3600,
     "mockQuestionCount": 40,
     "csvFilename": "نتائج_امتحان_السلوك_الإداري.csv",
-    "apiUrl": ""
+    "apiUrl": "https://script.google.com/macros/s/AKfycbzo7TWbudFfFGcsq_t8UkuqMRwRWMnuwXn7UJ_yarQTO8EpLrabIrrPcn_F6JELp8tH/exec"
   },
   "units": [
     {
