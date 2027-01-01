@@ -1,5 +1,5 @@
 /* ==================== LIGHTWEIGHT OFFLINE SERVICE WORKER ==================== */
-const CACHE_NAME = "ob-polar-pwa-v1";
+const CACHE_NAME = "ob-polar-pwa-v3";
 const CORE_ASSETS = [
   "./",
   "./index.html",

@@ -515,7 +515,7 @@ function applyBrandingFromConfig_() {
   const subtitle = APP_CONFIG.courseSubtitle || "الفرقة الأولى • كلية التجارة جامعة بنها";
   const code = APP_CONFIG.courseCode || "";
 
-  document.title = `امتحان ${course} الشامل — made by polar`;
+  document.title = `${course} | made by polar`;
   const hdrTitle = document.getElementById("hdrCourseTitle");
   if (hdrTitle) hdrTitle.textContent = course;
   const heroTitle = document.getElementById("heroCourseTitle");
@@ -635,14 +635,7 @@ function setHomeType(t) {
 }
 
 function getFilteredTrainingList() {
-  return QUESTIONS.filter(q => {
-    if (homeUnit === "pri1" && q.pri !== 1) return false;
-    else if (typeof homeUnit === "number" && q.unit !== homeUnit) return false;
-
-    if (homeType === "mcq" && q.tf) return false;
-    if (homeType === "tf" && !q.tf) return false;
-    return true;
-  });
+  return QUESTIONS.slice();
 }
 
 function updateHomeFilterCount() {
@@ -2452,6 +2445,16 @@ async function downloadCertificatePng() {
     drawCorner(60, H - 60, 1, -1);
     drawCorner(W - 60, H - 60, -1, -1);
 
+    // 2b. Subtle brushed-gold header seal accent
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.direction = "ltr";
+    ctx.font = "700 18px 'Segoe UI', Tahoma, Arial, sans-serif";
+    ctx.fillStyle = "#D4AF37";
+    ctx.fillText("MADE BY POLAR", W / 2, 68);
+    ctx.restore();
+
     let y = 94;
 
     // 3. Top Logo
@@ -2654,7 +2657,7 @@ async function downloadCertificatePng() {
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.direction = "ltr";
-    ctx.fillStyle = "#F5DC86";
+    ctx.fillStyle = "#D4AF37";
     ctx.font = sigFontReg;
     ctx.fillText("made by ", fx, footerY);
     fx += madeByW;

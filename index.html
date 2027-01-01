@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>امتحان السلوك الإداري الشامل — made by polar</title>
+  <title>السلوك الإداري | made by polar</title>
   <meta property="og:type" content="website">
-  <meta property="og:title" content="امتحان السلوك الإداري الشامل — made by polar">
+  <meta property="og:title" content="السلوك الإداري | made by polar">
   <meta property="og:description" content="ليدر الدفعة دايما معاكم — امتحان شامل وتدريب تفاعلي في السلوك الإداري (OB) بالتصحيح الفوري وقائمة أفضل 10">
   <meta property="og:image" content="assets/logo.png">
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="امتحان السلوك الإداري الشامل — made by polar">
+  <meta name="twitter:title" content="السلوك الإداري | made by polar">
   <meta name="twitter:image" content="assets/logo.png">
   <meta name="theme-color" content="#09090B">
   <link rel="icon" type="image/png" href="assets/logo.png">
@@ -141,27 +141,8 @@
       <span class="btn btn-primary btn-sm" aria-hidden="true">عرض لوحة الشرف ←</span>
     </div>
 
-    <div class="panel">
-      <div class="panel-title">
-        <span>تخصيص فلتر التدريب الشامل (اختياري)</span>
-        <button class="btn btn-sm btn-danger" onclick="openResetModal()">تصفير كل التقدم</button>
-      </div>
-      <div style="margin-bottom: 10px;">
-        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px;font-weight:700;">الوحدة الدراسية:</div>
-        <div class="chips" id="homeUnitChips"></div>
-      </div>
-      <div>
-        <div style="font-size:0.8rem;color:var(--text-muted);margin-bottom:6px;font-weight:700;">نوع السؤال:</div>
-        <div class="chips" id="homeTypeChips">
-          <button class="chip active" data-type="all" onclick="setHomeType('all')">الكل (اختياري + صح وخطأ)</button>
-          <button class="chip" data-type="mcq" onclick="setHomeType('mcq')">اختيار من متعدد فقط</button>
-          <button class="chip" data-type="tf" onclick="setHomeType('tf')">صواب وخطأ فقط</button>
-        </div>
-      </div>
-      <div style="margin-top:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-        <span style="font-size:0.85rem;color:var(--text-muted);font-weight:700;" id="homeFilterCount">الأسئلة المطابقة: 0 سؤال</span>
-        <button class="btn btn-primary btn-sm" onclick="startTraining()">ابدأ التدريب بهذا الفلتر ←</button>
-      </div>
+    <div class="home-reset-row">
+      <button class="btn btn-sm btn-danger" onclick="openResetModal()">تصفير كل التقدم</button>
     </div>
   </section>
 
@@ -259,6 +240,7 @@
         <button type="button" class="btn" onclick="goHome()">→ العودة للرئيسية</button>
         <button type="button" class="btn btn-primary" id="startCustomQuizBtn" onclick="startCustomQuiz()">ابدأ الاختبار المخصص ←</button>
       </div>
+      <div class="polar-view-sig"><span class="polar-sig">made by <strong>polar</strong></span></div>
     </div>
   </section>
 
@@ -316,6 +298,7 @@
         <div class="q-text" id="qzText"></div>
         <div class="options-list" id="qzOptions"></div>
         <div id="qzExpHost"></div>
+        <div class="polar-view-sig"><span class="polar-sig">made by <strong>polar</strong></span></div>
       </div>
     </div>
 
@@ -368,6 +351,7 @@
           <div class="q-text" id="emText"></div>
           <div class="options-list" id="emOptions"></div>
           <div id="emExpHost"></div>
+          <div class="polar-view-sig"><span class="polar-sig">made by <strong>polar</strong></span></div>
         </div>
       </div>
 
@@ -386,6 +370,7 @@
         </div>
       </div>
       <div id="essayCardsHost"></div>
+      <div class="polar-view-sig"><span class="polar-sig">made by <strong>polar</strong></span></div>
     </div>
   </section>
 
@@ -432,7 +417,7 @@
       <div><div class="cert-wish">نتمنى لكم النجاح والتوفيق</div></div>
 
       <div class="cert-footer-sig">
-        <span class="polar-sig" style="color:var(--gold-light);font-size:0.94rem;">made by <strong>polar</strong></span>
+        <span class="polar-sig" style="color:#D4AF37;font-size:0.94rem;">made by <strong>polar</strong></span>
         <span>•</span>
         <span id="certDate" class="tabular"></span>
       </div>
