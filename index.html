@@ -75,8 +75,8 @@
       <div class="mode-card featured" role="button" tabindex="0" onclick="startMockExam()" onkeydown="handleCardKey_(event, startMockExam)">
         <div>
           <div class="mode-top">
-            <span class="mode-badge" id="mockDurationBadge">ساعة (60 دقيقة)</span>
-            <span class="mode-badge" id="mockCountBadge">0 أسئلة</span>
+            <span class="mode-badge" id="mockDurationBadge">ساعتان (120 دقيقة)</span>
+            <span class="mode-badge" id="mockCountBadge">40 سؤالاً</span>
           </div>
           <div class="mode-title">محاكاة امتحان الكلية الرسمي</div>
           <div class="mode-desc" id="mockDesc">اختبار محاكاة شامل يغطي جميع وحدات المقرر بتايمر رسمي وشهادة نتيجة فورية وتفصيل حسب الوحدات.</div>
@@ -255,7 +255,7 @@
       </div>
       <div class="quiz-bar-left">
         <span class="pill-info sync" id="qzAutoSyncPill" style="display:none;">تم الحفظ في لوحة الشرف</span>
-        <span class="timer-pill" id="qzTimer" style="display:none;">01:00:00</span>
+        <span class="timer-pill" id="qzTimer" style="display:none;">02:00:00</span>
         <button class="btn btn-sm" onclick="toggleQMap()">الخريطة</button>
         <button class="btn btn-sm btn-primary" id="qzFinishBtn" onclick="finishCurrentSession()">عرض النتيجة</button>
       </div>
@@ -471,7 +471,7 @@
     </div>
 
     <div class="subtabs">
-      <button class="subtab-btn active" id="tabLbMock" onclick="switchLbTab('mock')">أفضل 10 — محاكاة الكلية</button>
+      <button class="subtab-btn active" id="tabLbMock" onclick="switchLbTab('mock')">أفضل 10 — محاكاة الكلية (40 سؤالاً)</button>
       <button class="subtab-btn" id="tabLbTrain" onclick="switchLbTab('train')">أفضل 10 — التدريب الشامل</button>
     </div>
 

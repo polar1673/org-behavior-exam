@@ -10,8 +10,8 @@ let APP_CONFIG = {
   courseSubtitle: "الفرقة الأولى • كلية التجارة جامعة بنها",
   courseCode: "OB",
   storageKey: "ob_polar_state_v1",
-  mockDurationSec: 3600,
-  mockQuestionCount: 30,
+  mockDurationSec: 7200,
+  mockQuestionCount: 40,
   csvFilename: "نتائج_امتحان_السلوك_الإداري.csv",
   apiUrl: ""
 };
@@ -312,6 +312,7 @@ function sanitizeState_(rawObj) {
       ans: {},
       flags: {},
       idx: 0,
+      mockTotal: Number.isInteger(m.mockTotal) ? m.mockTotal : 0,
       remainingSec: MOCK_DURATION_SEC,
       endsAt: null,
       submitted: false
@@ -635,7 +636,7 @@ function setHomeType(t) {
 }
 
 function getFilteredTrainingList() {
-  return QUESTIONS.slice();
+  return orderMcqThenTf(QUESTIONS, false);
 }
 
 function updateHomeFilterCount() {
@@ -750,7 +751,7 @@ function launchTrainingNow_(list) {
 }
 
 function startMistakesMode() {
-  const list = QUESTIONS.filter(q => state.mistakes[q.id]);
+  const list = orderMcqThenTf(QUESTIONS.filter(q => state.mistakes[q.id]), false);
   if (!list.length) {
     openInfoModal("لا توجد أخطاء مسجلة", "ممتاز! ليس لديك أي أخطاء محفوظة حالياً للمراجعة. أي سؤال تخطئ فيه في التدريب أو المحاكاة سيظهر هنا تلقائياً.");
     return;
@@ -913,17 +914,27 @@ function shuffleArray_(arr) {
   return copy;
 }
 
+function orderMcqThenTf(list, shuffleWithinGroups) {
+  const src = Array.isArray(list) ? list : [];
+  const mcqs = src.filter(q => q && !q.tf);
+  const tfs = src.filter(q => q && q.tf === true);
+  const orderedMcqs = shuffleWithinGroups ? shuffleArray_(mcqs) : mcqs;
+  const orderedTfs = shuffleWithinGroups ? shuffleArray_(tfs) : tfs;
+  return orderedMcqs.concat(orderedTfs);
+}
+
 function startCustomQuiz() {
   const matched = getCustomFilteredQuestions_();
   if (!matched.length) {
     openInfoModal("لا توجد أسئلة مطابقة", "اختر وحدة دراسية واحدة على الأقل وتأكد من وجود أسئلة مطابقة لنوع السؤال المختار.");
     return;
   }
-  let pool = customConfig.shuffle ? shuffleArray_(matched) : matched.slice();
+  let pool = orderMcqThenTf(matched, !!customConfig.shuffle);
   if (customConfig.count !== "all") {
     const limit = Math.max(1, parseInt(customConfig.count, 10) || pool.length);
     pool = pool.slice(0, limit);
   }
+  pool = orderMcqThenTf(pool, false);
 
   const mins = Math.max(0, Math.min(180, Math.round(toNum_(customConfig.timerMins, 0))));
   const durationSec = mins * 60;
@@ -1086,6 +1097,7 @@ function launchMockExamNow_() {
       ans: {},
       flags: {},
       idx: 0,
+      mockTotal: MOCK_TOTAL,
       remainingSec: MOCK_DURATION_SEC,
       endsAt: Date.now() + MOCK_DURATION_SEC * 1000,
       submitted: false
@@ -1095,7 +1107,7 @@ function launchMockExamNow_() {
 
   session.mode = "mock";
   session.title = `محاكاة امتحان الكلية (${formatQuestionsCount_(MOCK_TOTAL)})`;
-  session.list = MOCK_IDS.map(id => Q_BY_ID[id]).filter(Boolean);
+  session.list = orderMcqThenTf(MOCK_IDS.map(id => Q_BY_ID[id]).filter(Boolean), false);
   session.idx = Math.min(Math.max(0, state.mock.idx || 0), Math.max(0, session.list.length - 1));
   showView("quiz");
   renderQuiz();
@@ -1558,7 +1570,7 @@ function submitMockExam(byTimeout) {
   state.mock.submitted = true;
   state.mock.remainingSec = 0;
 
-  const mockList = MOCK_IDS.map(id => Q_BY_ID[id]).filter(Boolean);
+  const mockList = orderMcqThenTf(MOCK_IDS.map(id => Q_BY_ID[id]).filter(Boolean), false);
   let ok = 0, mockSolved = 0;
   const rev = [];
   mockList.forEach((q, idx) => {
@@ -2884,7 +2896,7 @@ function trainWeakestUnit() {
   session.mode = "custom";
   session.customBaseTitle = `تدريب أضعف فصل — ${unitLabel}`;
   session.title = `تدريب: ${unitLabel}`;
-  session.list = shuffleArray_(unitList);
+  session.list = orderMcqThenTf(unitList, true);
   session.idx = 0;
   session.customAns = {};
   session.customDurationSec = 0;
@@ -4258,10 +4270,19 @@ async function initApp_() {
 
     API_URL = typeof APP_CONFIG.apiUrl === "string" ? APP_CONFIG.apiUrl.trim() : "";
     STORAGE_KEY = APP_CONFIG.storageKey || "ob_polar_state_v1";
-    MOCK_DURATION_SEC = Math.max(60, toNum_(APP_CONFIG.mockDurationSec, 3600));
+    MOCK_DURATION_SEC = Math.max(60, toNum_(APP_CONFIG.mockDurationSec, 7200));
     MOCK_TOTAL = MOCK_IDS.length;
 
     loadState();
+    if (state.mock && !state.mock.submitted) {
+      const savedAnsIds = Object.keys(state.mock.ans || {});
+      const hasInvalidId = savedAnsIds.some(id => !MOCK_ID_SET.has(id));
+      const wrongTotal = state.mock.mockTotal !== MOCK_TOTAL;
+      if (hasInvalidId || wrongTotal) {
+        state.mock = null;
+        saveState();
+      }
+    }
     applyTheme();
     applyBrandingFromConfig_();
 
